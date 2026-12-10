@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import '../../styles/pages/Dashboard.css';
 import AuthService from '../../services/authservice';
 import PatientService from '../../services/patientservice';
-import supabase from '../../config/supabaseclient';
+import localClient from '../../config/localDataClient';
 import { AuthContext } from '../../context/AuthContext';
 import { formatDate } from '../../utils/formatters';
 import { useDefaultStation } from '../../hooks/useDefaultStation';
@@ -18,9 +18,6 @@ import { useRolePermissions } from '../../context/RolePermissionContext';
 import { getUpcomingEddSchedule } from '../../services/eddScheduleService';
 
 const authService = new AuthService();
-const APK_DOWNLOAD_URL = 'https://hcrpdvizautiuwgmfcqc.supabase.co/storage/v1/object/public/dasmom-apk/app-release.apk';
-
-
 /* ════════════════════════════
    MOCK DATA
 ════════════════════════════ */
@@ -244,7 +241,7 @@ const Dashboard = () => {
                 { data: postpartumApptData, error: postpartumError },
                 { data: vaccinationApptData, error: vaccinationError }
             ] = await Promise.all([
-                supabase.from('prenatal_visits').select(`
+                localClient.from('prenatal_visits').select(`
                     id, visit_date, patient_id, created_at, status, next_appt_type, risk_factors, gestational_age, trimester,
                     patient_basic_info!inner ( 
                         id, first_name, last_name, station_ass, stations:station_ass (station_name), date_of_birth
@@ -253,7 +250,7 @@ const Dashboard = () => {
                   .neq('status', 'Cancelled')
                   .neq('status', 'Missed')
                   .order('created_at', { ascending: true }),
-                supabase.from('postpartum_visits').select(`
+                localClient.from('postpartum_visits').select(`
                     id, patient_id, delivery_id, visit_type, visit_number, scheduled_date, scheduled_at, status, created_at,
                     delivery:deliveries!postpartum_visits_delivery_id_fkey (
                         mother_id,
@@ -264,7 +261,7 @@ const Dashboard = () => {
                 `).or(`scheduled_date.eq.${todayStr},and(scheduled_date.is.null,scheduled_at.gte.${todayStart.toISOString()},scheduled_at.lt.${tomorrowStart.toISOString()})`)
                   .neq('status', 'Cancelled')
                   .neq('status', 'Missed'),
-                supabase.from('vaccinations').select(`
+                localClient.from('vaccinations').select(`
                     id, patient_id, newborn_id, scheduled_vaccination, status, notes, dose_number, created_at,
                     vaccine_inventory (vaccine_name)
                 `).eq('scheduled_vaccination', todayStr)
@@ -302,7 +299,7 @@ const Dashboard = () => {
             )];
             const newbornToMotherMap = new Map();
             if (linkedNewbornIds.length > 0) {
-                const { data: newbornRows, error: newbornError } = await supabase
+                const { data: newbornRows, error: newbornError } = await localClient
                     .from('newborns')
                     .select('id, mother_id')
                     .in('id', linkedNewbornIds);
@@ -342,14 +339,14 @@ const Dashboard = () => {
                     { data: deliveries, error: deliveriesError },
                     { data: visits, error: visitsError }
                 ] = await Promise.all([
-                    supabase.from('pregnancy_info')
+                    localClient.from('pregnancy_info')
                         .select('patient_id, lmd, pregn_postp, created_at')
                         .in('patient_id', appointmentPatientIds)
                         .order('created_at', { ascending: false }),
-                    supabase.from('deliveries')
+                    localClient.from('deliveries')
                         .select('id, mother_id, delivery_date')
                         .in('mother_id', appointmentPatientIds),
-                    supabase.from('prenatal_visits')
+                    localClient.from('prenatal_visits')
                         .select('patient_id, risk_factors, visit_date, bp_systolic, bp_diastolic, calculated_risk')
                         .in('patient_id', appointmentPatientIds)
                         .order('visit_date', { ascending: false })
@@ -380,7 +377,7 @@ const Dashboard = () => {
             ].filter(id => id && !patientInfoMap.has(id));
 
             if (missingPatientIds.length > 0) {
-                const { data: morePatients, error: patientInfoError } = await supabase
+                const { data: morePatients, error: patientInfoError } = await localClient
                     .from('patient_basic_info')
                     .select('id, first_name, last_name, station_ass, stations:station_ass (station_name), date_of_birth')
                     .in('id', [...new Set(missingPatientIds)]);
@@ -630,7 +627,7 @@ const Dashboard = () => {
             setLoadingNewborns(true);
             setNewbornError(null);
             try {
-                const { data, error: overviewLoadError } = await supabase.rpc('get_dashboard_overview');
+                const { data, error: overviewLoadError } = await localClient.rpc('get_dashboard_overview');
                 if (overviewLoadError) throw overviewLoadError;
                 if (!data) throw new Error('Dashboard overview returned no data.');
                 if (!active) return;
@@ -1180,7 +1177,7 @@ const Dashboard = () => {
                             </div>
                             <div className="mother-app-title-group">
                                 <h2 className="card-title">DASMOM+ Mother App</h2>
-                                <span className="mother-app-badge">Android APK</span>
+                                <span className="mother-app-badge">Interactive Preview</span>
                             </div>
                         </div>
 
@@ -1191,14 +1188,11 @@ const Dashboard = () => {
                         <div className="mother-app-body">
                             <div className="mother-app-actions">
                                 <a 
-                                    href={APK_DOWNLOAD_URL}
-                                    download="dasmom-mother-app.apk"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
+                                    href="/mother-login"
                                     className="btn-download-apk"
                                 >
                                     <Download size={15} />
-                                    <span>Download APK</span>
+                                    <span>Open Mother Demo</span>
                                 </a>
                             </div>
 

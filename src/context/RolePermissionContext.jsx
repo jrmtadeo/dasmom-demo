@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthContext } from './AuthContext';
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import StaffPageLoader from '../components/Common/StaffPageLoader';
 
 const RolePermissionContext = createContext({
@@ -61,7 +61,7 @@ export const RolePermissionProvider = ({ children }) => {
         setError(null);
 
         try {
-            const { data, error: permissionError } = await supabase.rpc('get_my_permissions');
+            const { data, error: permissionError } = await localClient.rpc('get_my_permissions');
             if (permissionError) {
                 console.warn('RolePermissionContext: get_my_permissions error:', permissionError);
                 if (loadedUserId.current !== user.id) {

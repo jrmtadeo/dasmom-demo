@@ -327,7 +327,7 @@ const PrenatalVisits = () => {
                 if (!active) return;
                 setVisitAccess(access);
 
-                const { data: stations, error: stationError } = await patientService.supabase
+                const { data: stations, error: stationError } = await patientService.localClient
                     .from('stations')
                     .select('id, station_name')
                     .order('station_name');
@@ -477,7 +477,7 @@ const PrenatalVisits = () => {
 
         fetchData();
 
-        const subscription = patientService.supabase
+        const subscription = patientService.localClient
             .channel('prenatal_calendar_sync')
             .on(
                 'postgres_changes',
@@ -490,9 +490,9 @@ const PrenatalVisits = () => {
             .subscribe();
 
         return () => {
-            patientService.supabase.removeChannel(subscription);
+            patientService.localClient.removeChannel(subscription);
         };
-    }, [calendarView, currentDate, fetchData, patientService.supabase, visitTypeTab]);
+    }, [calendarView, currentDate, fetchData, patientService.localClient, visitTypeTab]);
 
     // Load patients and their latest delivery so the category and patient list stay in sync.
     useEffect(() => {
@@ -501,7 +501,7 @@ const PrenatalVisits = () => {
             try {
                 const [data, { data: deliveries, error }] = await Promise.all([
                     patientService.getAllPatients(),
-                    patientService.supabase
+                    patientService.localClient
                         .from('deliveries')
                         .select('id, mother_id, delivery_date, station_ass')
                         .order('delivery_date', { ascending: false })
@@ -537,7 +537,7 @@ const PrenatalVisits = () => {
         if (visitTypeTab === 'edd') return undefined;
         const loadPostpartumFollowUps = async () => {
             try {
-                const { data: postpartumVisits, error } = await patientService.supabase
+                const { data: postpartumVisits, error } = await patientService.localClient
                     .from('postpartum_visits')
                     .select('id, delivery_id, patient_id, visit_type, scheduled_at, scheduled_date, attended_date, status, assigned_staff, station_ass, reschedule_reason')
                     .order('scheduled_at', { ascending: false });
@@ -548,13 +548,13 @@ const PrenatalVisits = () => {
                 const stationIds = [...new Set((postpartumVisits || []).map(visit => visit.station_ass).filter(Boolean))];
                 const [patientResult, staffResult, stationResult] = await Promise.all([
                     patientIds.length
-                        ? patientService.supabase.from('patient_basic_info').select('id, first_name, last_name').in('id', patientIds)
+                        ? patientService.localClient.from('patient_basic_info').select('id, first_name, last_name').in('id', patientIds)
                         : Promise.resolve({ data: [], error: null }),
                     staffIds.length
-                        ? patientService.supabase.from('staff_profiles').select('id, full_name').in('id', staffIds)
+                        ? patientService.localClient.from('staff_profiles').select('id, full_name').in('id', staffIds)
                         : Promise.resolve({ data: [], error: null }),
                     stationIds.length
-                        ? patientService.supabase.from('stations').select('id, station_name').in('id', stationIds)
+                        ? patientService.localClient.from('stations').select('id, station_name').in('id', stationIds)
                         : Promise.resolve({ data: [], error: null })
                 ]);
                 if (patientResult.error) throw patientResult.error;
@@ -615,14 +615,14 @@ const PrenatalVisits = () => {
 
         loadPostpartumFollowUps();
         return undefined;
-    }, [patientService.supabase, visitTypeTab]);
+    }, [patientService.localClient, visitTypeTab]);
 
     useEffect(() => {
         if (visitTypeTab === 'edd') return undefined;
         let active = true;
         const loadVaccinationsForRescheduling = async () => {
             try {
-                const { data: records, error } = await patientService.supabase
+                const { data: records, error } = await patientService.localClient
                     .from('vaccinations')
                     .select('id, patient_id, newborn_id, vaccine_inventory_id, dose_number, scheduled_vaccination, status, vaccinated_date, station_ass, reschedule_reason, vaccine_inventory(vaccine_name)')
                     .eq('status', 'Pending')
@@ -632,7 +632,7 @@ const PrenatalVisits = () => {
 
                 const newbornIds = [...new Set((records || []).map(record => record.newborn_id).filter(Boolean))];
                 const { data: newborns, error: newbornError } = newbornIds.length
-                    ? await patientService.supabase.from('newborns').select('id, baby_name, mother_id').in('id', newbornIds)
+                    ? await patientService.localClient.from('newborns').select('id, baby_name, mother_id').in('id', newbornIds)
                     : { data: [], error: null };
                 if (newbornError) throw newbornError;
 
@@ -641,7 +641,7 @@ const PrenatalVisits = () => {
                     ...(newborns || []).map(newborn => newborn.mother_id)
                 ].filter(Boolean))];
                 const { data: patients, error: patientError } = patientIds.length
-                    ? await patientService.supabase.from('patient_basic_info').select('id, first_name, last_name').in('id', patientIds)
+                    ? await patientService.localClient.from('patient_basic_info').select('id, first_name, last_name').in('id', patientIds)
                     : { data: [], error: null };
                 if (patientError) throw patientError;
 
@@ -682,7 +682,7 @@ const PrenatalVisits = () => {
         };
         loadVaccinationsForRescheduling();
         return () => { active = false; };
-    }, [patientService.supabase, scheduleToastClear, visitTypeTab]);
+    }, [patientService.localClient, scheduleToastClear, visitTypeTab]);
 
     const handleAddVisitSubmit = async (e) => {
         e.preventDefault();
@@ -734,19 +734,19 @@ const PrenatalVisits = () => {
 
             if (addVisitForm.visit_category === 'Prenatal') {
                 const [pregnancyResult, latestVisitResult, duplicateResult] = await Promise.all([
-                    patientService.supabase.from('pregnancy_info')
+                    patientService.localClient.from('pregnancy_info')
                         .select('lmd')
                         .eq('patient_id', patient.id)
                         .order('created_at', { ascending: false })
                         .limit(1)
                         .maybeSingle(),
-                    patientService.supabase.from('prenatal_visits')
+                    patientService.localClient.from('prenatal_visits')
                         .select('visit_number')
                         .eq('patient_id', patient.id)
                         .order('visit_number', { ascending: false })
                         .limit(1)
                         .maybeSingle(),
-                    patientService.supabase.from('prenatal_visits')
+                    patientService.localClient.from('prenatal_visits')
                         .select('id')
                         .eq('patient_id', patient.id)
                         .eq('visit_date', addVisitForm.visit_date)
@@ -764,7 +764,7 @@ const PrenatalVisits = () => {
                 }
 
                 const gestationalWeek = patientService.calculateWeeksAtDate(pregnancyResult.data.lmd, addVisitForm.visit_date);
-                const { data: insertedVisit, error } = await patientService.supabase.from('prenatal_visits').insert({
+                const { data: insertedVisit, error } = await patientService.localClient.from('prenatal_visits').insert({
                     patient_id: patient.id,
                     created_by: user?.id || null,
                     visit_date: addVisitForm.visit_date,
@@ -796,13 +796,13 @@ const PrenatalVisits = () => {
                     throw new Error('A delivery record is required before scheduling a postpartum visit.');
                 }
                 const [latestVisitResult, duplicateResult] = await Promise.all([
-                    patientService.supabase.from('postpartum_visits')
+                    patientService.localClient.from('postpartum_visits')
                         .select('visit_number')
                         .eq('delivery_id', patient.delivery.id)
                         .order('visit_number', { ascending: false })
                         .limit(1)
                         .maybeSingle(),
-                    patientService.supabase.from('postpartum_visits')
+                    patientService.localClient.from('postpartum_visits')
                         .select('id')
                         .eq('delivery_id', patient.delivery.id)
                         .eq('scheduled_date', addVisitForm.visit_date)
@@ -816,7 +816,7 @@ const PrenatalVisits = () => {
                     throw new Error('This patient already has a scheduled postpartum visit on that date.');
                 }
 
-                const { data: insertedVisit, error } = await patientService.supabase
+                const { data: insertedVisit, error } = await patientService.localClient
                     .from('postpartum_visits')
                     .insert({
                         delivery_id: patient.delivery.id,
@@ -978,7 +978,7 @@ const PrenatalVisits = () => {
                     newScheduledAt = withPreservedManilaTime(rescheduleForm.new_date, visit.scheduledAt);
                     updatePayload.scheduled_at = newScheduledAt;
                 }
-                const { data, error: updateError } = await patientService.supabase
+                const { data, error: updateError } = await patientService.localClient
                     .from(table)
                     .update(updatePayload)
                     .eq('id', visit.id)
@@ -1012,7 +1012,7 @@ const PrenatalVisits = () => {
                 }
             }
             try {
-                const { data: notification, error: notificationError } = await patientService.supabase.functions.invoke(
+                const { data: notification, error: notificationError } = await patientService.localClient.simulations.invoke(
                     'visit-reschedule-email',
                     {
                         body: {

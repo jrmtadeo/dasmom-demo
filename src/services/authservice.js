@@ -1,5 +1,5 @@
 
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import { getRoleConfig } from '../config/roleConfig';
 import { DASMOM_APP_URL } from '../config/appConfig';
 import { getClientDeviceString } from '../utils/formatters';
@@ -11,7 +11,7 @@ let authUserLookupPromise = null;
 
 export default class AuthService {
   constructor() {
-    this.supabase = supabase;
+    this.localClient = localClient;
     this._currentUser = null; 
     this.defaultTimeout = 15000;
   }
@@ -20,7 +20,7 @@ export default class AuthService {
     if (!stationName || !stationName.trim()) return null;
     const normalizedName = stationName.trim();
 
-    const { data: existing, error: selectError } = await this.supabase
+    const { data: existing, error: selectError } = await this.localClient
       .from('stations')
       .select('id')
       .eq('station_name', normalizedName)
@@ -34,7 +34,7 @@ export default class AuthService {
 
     if (existing?.id) return existing.id;
 
-    const { data: inserted, error: insertError } = await this.supabase
+    const { data: inserted, error: insertError } = await this.localClient
       .from('stations')
       .insert({ station_name: normalizedName })
       .select('id')
@@ -83,7 +83,7 @@ export default class AuthService {
       throw new Error('Role is required');
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.localClient
       .from('user_type')
       .select('id, user_type')
       .order('created_at', { ascending: true });
@@ -96,7 +96,7 @@ export default class AuthService {
 
     if (userType?.id) return userType.id;
 
-    const { data: insertedRole, error: insertError } = await this.supabase
+    const { data: insertedRole, error: insertError } = await this.localClient
       .from('user_type')
       .insert({ user_type: normalizedRole })
       .select('id')
@@ -115,7 +115,7 @@ export default class AuthService {
     try {
       // Prefer a direct public.users update so email_address is always populated
       // from the canonical auth email when the DB row exists.
-      const { data: existingUser, error: selectError } = await this.supabase
+      const { data: existingUser, error: selectError } = await this.localClient
         .from('users')
         .select('id, email_address')
         .eq('id', userId)
@@ -124,7 +124,7 @@ export default class AuthService {
       if (selectError) throw selectError;
 
       if (existingUser) {
-        const { error: updateError } = await this.supabase
+        const { error: updateError } = await this.localClient
           .from('users')
           .update({
             email_address: normalizedEmail || existingUser.email_address,
@@ -136,7 +136,7 @@ export default class AuthService {
       }
 
       // Use the security-definer RPC as the fallback/account-creation path.
-      const { error: rpcError } = await this.supabase.rpc('create_patient_user_record', {
+      const { error: rpcError } = await this.localClient.rpc('create_patient_user_record', {
         p_user_id: userId,
         p_email: normalizedEmail,
         p_role: normalizedRole,
@@ -175,7 +175,7 @@ export default class AuthService {
     // untouched for the following patient inserts.
     if (normalizedRole === 'patient' || normalizedRole === 'mother') {
       const { data: functionData, error: functionError } = await this._withTimeout(
-        this.supabase.functions.invoke('create-mother', {
+        this.localClient.simulations.invoke('create-mother', {
           body: {
             email: normalizedEmail,
             password,
@@ -194,7 +194,7 @@ export default class AuthService {
 
     // Create staff accounts server-side so the browser's active staff session is untouched.
     const { data: functionData, error: functionError } = await this._withTimeout(
-      this.supabase.functions.invoke('create-staff', {
+      this.localClient.simulations.invoke('create-staff', {
         body: {
           email: normalizedEmail,
           password,
@@ -214,7 +214,7 @@ export default class AuthService {
   }
 
   async signInWithGoogle(redirectTo = `${DASMOM_APP_URL}/login`) {
-    const { error } = await this.supabase.auth.signInWithOAuth({
+    const { error } = await this.localClient.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo,
@@ -227,15 +227,12 @@ export default class AuthService {
   async login(email, password) {
     let authData, authError;
     try {
-      ({ data: authData, error: authError } = await this._withTimeout(this.supabase.auth.signInWithPassword({
+      ({ data: authData, error: authError } = await this._withTimeout(this.localClient.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
         password: password.trim(),
       }), 12000));
     } catch (err) {
       console.error('Auth signIn timed out or failed:', err);
-      if (err instanceof TypeError || String(err).toLowerCase().includes('failed to fetch') || String(err).toLowerCase().includes('network')) {
-        throw new Error('Network/CORS error contacting Supabase. Check VITE_SUPABASE_URL and VITE_SUPABASE_KEY, ensure the project allows CORS from http://localhost:5173, and use the anon/public key (not the service_role key). Original: ' + err.message);
-      }
       throw err;
     }
     if (authError) {
@@ -251,7 +248,7 @@ export default class AuthService {
     if (!authUser) throw new Error('Session not established');
 
     const { data: userData, error: userError } = await this._withTimeout(
-      this.supabase
+      this.localClient
         .from('users')
         .select('id, email_address, usertype, is_archived, is_deactivated')
         .eq('id', authUser.id)
@@ -262,7 +259,7 @@ export default class AuthService {
     if (userError) throw userError;
     if (!userData) throw new Error('User record not found in database');
     if (userData.is_deactivated) {
-      await this.supabase.auth.signOut();
+      await this.localClient.auth.signOut();
       throw new Error('This account has been deactivated. Please contact an administrator.');
     }
 
@@ -270,7 +267,7 @@ export default class AuthService {
     if (userData.usertype) {
       try {
         const { data: typeData, error: typeError } = await this._withTimeout(
-          this.supabase
+          this.localClient
             .from('user_type')
             .select('user_type')
             .eq('id', userData.usertype)
@@ -313,7 +310,7 @@ export default class AuthService {
 
     try {
       if (!['mother', 'patient'].includes(role)) {
-        const { data, error } = await this.supabase
+        const { data, error } = await this.localClient
           .from('staff_profiles')
           .select('full_name, station_ass, stations:station_ass(id, station_name)')
           .eq('id', userId)
@@ -328,7 +325,7 @@ export default class AuthService {
         }
         assignedStationId = data?.station_ass || data?.stations?.id || null;
       } else if (role === 'mother' || role === 'patient') {
-        const { data, error } = await this.supabase
+        const { data, error } = await this.localClient
           .from('patient_basic_info')
           .select('first_name, last_name')
           .eq('id', userId)
@@ -381,7 +378,7 @@ export default class AuthService {
     
     let session;
     try {
-      const sessRes = await this._withTimeout(this.supabase.auth.getSession(), 8000);
+      const sessRes = await this._withTimeout(this.localClient.auth.getSession(), 8000);
       session = sessRes?.data?.session || sessRes?.session || sessRes;
     } catch (err) {
       console.error('getSession timed out or failed:', err);
@@ -397,7 +394,7 @@ export default class AuthService {
     let userData;
     try {
       const res = await this._withTimeout(
-        this.supabase
+        this.localClient
           .from('users')
           .select('id, email_address, usertype, is_archived, is_deactivated')
           .eq('id', authUser.id)
@@ -417,7 +414,7 @@ export default class AuthService {
       return null;
     }
     if (userData.is_deactivated) {
-      await this.supabase.auth.signOut();
+      await this.localClient.auth.signOut();
       this._currentUser = null;
       return null;
     }
@@ -425,7 +422,7 @@ export default class AuthService {
     let role = 'user';
     try {
       const typeRes = await this._withTimeout(
-        this.supabase
+        this.localClient
           .from('user_type')
           .select('user_type')
           .eq('id', userData.usertype)
@@ -459,7 +456,7 @@ export default class AuthService {
   }
 
   async logout() {
-    await this.supabase.auth.signOut();
+    await this.localClient.auth.signOut();
     this.clearUser();
     console.log('User logged out');
   }
@@ -509,12 +506,12 @@ export default class AuthService {
     }
 
     try {
-      this.supabase.auth.updateUser({
+      this.localClient.auth.updateUser({
         data: {
           last_login_event: record
         }
       }).catch(err => {
-        console.warn('Background sync of last_login_event to Supabase failed:', err);
+        console.warn('Background sync of last_login_event to localClient failed:', err);
       });
     } catch {}
 
@@ -540,13 +537,13 @@ export default class AuthService {
       console.warn('Error reading local login history:', err);
     }
 
-    // 2. Check Supabase auth session or user
+    // 2. Check localClient auth session or user
     try {
       let authUser = null;
-      const sessRes = await this._withTimeout(this.supabase.auth.getSession(), 4000);
+      const sessRes = await this._withTimeout(this.localClient.auth.getSession(), 4000);
       authUser = sessRes?.data?.session?.user || null;
       if (!authUser) {
-        const userRes = await this._withTimeout(this.supabase.auth.getUser(), 4000);
+        const userRes = await this._withTimeout(this.localClient.auth.getUser(), 4000);
         authUser = userRes?.data?.user || null;
       }
 
@@ -566,7 +563,7 @@ export default class AuthService {
           return result;
         }
 
-        // B) Native authUser.last_sign_in_at from Supabase Auth
+        // B) Native authUser.last_sign_in_at from localClient Auth
         if (authUser.last_sign_in_at) {
           const result = {
             timestamp: authUser.last_sign_in_at,
@@ -589,7 +586,7 @@ export default class AuthService {
         }
       }
     } catch (err) {
-      console.warn('Error fetching Supabase auth login history:', err);
+      console.warn('Error fetching localClient auth login history:', err);
     }
 
     // 3. Fallback to generic local storage
@@ -612,7 +609,7 @@ export default class AuthService {
 
 
   async getFullStaffProfile(userId) {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.localClient
       .from('staff_profiles')
       .select('*, stations:station_ass (id, station_name)')
       .eq('id', userId)
@@ -627,7 +624,7 @@ export default class AuthService {
 
   async updateStaffProfile(userId, { fullName, contactNo, barangayAssignment }) {
     const stationId = barangayAssignment ? await this.getOrCreateStationId(barangayAssignment) : null;
-    const { data, error } = await this.supabase
+    const { data, error } = await this.localClient
       .from('staff_profiles')
       .update({
         full_name: fullName,
@@ -643,7 +640,7 @@ export default class AuthService {
   }
 
   async updatePassword(newPassword) {
-    const { data, error } = await this.supabase.auth.updateUser({
+    const { data, error } = await this.localClient.auth.updateUser({
       password: newPassword
     });
 

@@ -19,7 +19,7 @@ import {
     Underline,
     X
 } from 'lucide-react';
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import { AuthContext } from '../context/AuthContext';
 import { useRolePermissions } from '../context/RolePermissionContext';
 import {
@@ -78,7 +78,7 @@ const ReportTemplateBuilder = ({
     const loadTemplates = useCallback(async () => {
         setLoading(true);
         setError('');
-        const { data, error: queryError } = await supabase
+        const { data, error: queryError } = await localClient
             .from('report_templates')
             .select('id, name, description, report_type, layout_config, created_by, is_shared, updated_at')
             .eq('report_type', reportType)
@@ -152,7 +152,7 @@ const ReportTemplateBuilder = ({
         setLayout(nextLayout);
         setSelectedBlockId(nextLayout.blocks[0]?.id || '');
         if (nextLayout.logoPath) {
-            const { data, error: signedUrlError } = await supabase.storage
+            const { data, error: signedUrlError } = await localClient.storage
                 .from('report-template-assets')
                 .createSignedUrl(nextLayout.logoPath, 60 * 60);
             if (signedUrlError) {
@@ -302,8 +302,8 @@ const ReportTemplateBuilder = ({
         setError('');
         setNotice('');
         try {
-            await assertReportPermission(supabase, requiredPermission);
-            const { data: { user: authenticatedUser }, error: authError } = await supabase.auth.getUser();
+            await assertReportPermission(localClient, requiredPermission);
+            const { data: { user: authenticatedUser }, error: authError } = await localClient.auth.getUser();
             if (authError) throw authError;
             if (!authenticatedUser?.id) throw new Error('Your sign-in session could not be verified. Sign in again and retry.');
             const values = {
@@ -314,11 +314,11 @@ const ReportTemplateBuilder = ({
                 is_shared: isShared
             };
             const result = updateExisting
-                ? await supabase.from('report_templates')
+                ? await localClient.from('report_templates')
                     .update(values)
                     .eq('id', selectedTemplate.id)
                     .select('id, name, description, report_type, layout_config, created_by, is_shared, updated_at')
-                : await supabase.from('report_templates')
+                : await localClient.from('report_templates')
                     .insert({ ...values, created_by: authenticatedUser.id })
                     .select('id, name, description, report_type, layout_config, created_by, is_shared, updated_at');
 
@@ -337,7 +337,7 @@ const ReportTemplateBuilder = ({
             if (pendingLogoFile) {
                 const extension = pendingLogoFile.type === 'image/png' ? 'png' : 'jpg';
                 nextLogoPath = `${savedTemplate.id}/logo-${crypto.randomUUID()}.${extension}`;
-                const { error: uploadError } = await supabase.storage
+                const { error: uploadError } = await localClient.storage
                     .from('report-template-assets')
                     .upload(nextLogoPath, pendingLogoFile, {
                         contentType: pendingLogoFile.type,
@@ -347,7 +347,7 @@ const ReportTemplateBuilder = ({
             }
             if (nextLogoPath !== (savedTemplate.layout_config?.logoPath || '')) {
                 const nextLayout = { ...layoutToSave, logoPath: nextLogoPath || '' };
-                const { data: updatedData, error: layoutError } = await supabase
+                const { data: updatedData, error: layoutError } = await localClient
                     .from('report_templates')
                     .update({ layout_config: nextLayout })
                     .eq('id', savedTemplate.id)
@@ -360,14 +360,14 @@ const ReportTemplateBuilder = ({
                 setLayout(layoutToSave);
             }
             if (previousLogoPath && previousLogoPath !== nextLogoPath) {
-                const { error: removeError } = await supabase.storage
+                const { error: removeError } = await localClient.storage
                     .from('report-template-assets')
                     .remove([previousLogoPath]);
                 if (removeError) throw removeError;
             }
             setPendingLogoFile(null);
             if (savedTemplate.layout_config?.logoPath) {
-                const { data, error: signedUrlError } = await supabase.storage
+                const { data, error: signedUrlError } = await localClient.storage
                     .from('report-template-assets')
                     .createSignedUrl(savedTemplate.layout_config.logoPath, 60 * 60);
                 if (signedUrlError) throw signedUrlError;
@@ -396,15 +396,15 @@ const ReportTemplateBuilder = ({
         setError('');
         setNotice('');
         try {
-            await assertReportPermission(supabase, TEMPLATE_PERMISSION_KEYS.edit);
+            await assertReportPermission(localClient, TEMPLATE_PERMISSION_KEYS.edit);
             const logoPath = normalizeTemplateLayout(selectedTemplate.layout_config, reportType, fields).logoPath;
             if (logoPath) {
-                const { error: assetError } = await supabase.storage
+                const { error: assetError } = await localClient.storage
                     .from('report-template-assets')
                     .remove([logoPath]);
                 if (assetError) throw assetError;
             }
-            const { data, error: deleteError } = await supabase
+            const { data, error: deleteError } = await localClient
                 .from('report_templates')
                 .delete()
                 .eq('id', selectedTemplate.id)
@@ -442,7 +442,7 @@ const ReportTemplateBuilder = ({
         try {
             let exportLogoUrl = logoUrl;
             if (layout.logoPath && !pendingLogoFile) {
-                const { data: signedData, error: signedUrlError } = await supabase.storage
+                const { data: signedData, error: signedUrlError } = await localClient.storage
                     .from('report-template-assets')
                     .createSignedUrl(layout.logoPath, 60 * 60);
                 if (signedUrlError) throw signedUrlError;

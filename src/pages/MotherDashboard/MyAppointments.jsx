@@ -85,7 +85,7 @@ const MyAppointments = () => {
                 }
                 setError(null);
                 if (!appointmentChannel) {
-                    appointmentChannel = patientService.supabase
+                    appointmentChannel = patientService.localClient
                         .channel(`mother-appointments-${authUser.id}`)
                         .on('postgres_changes', {
                             event: '*',
@@ -120,12 +120,12 @@ const MyAppointments = () => {
                 const currentStatus = String(patient.pregnancyRecord?.pregn_postp || patient.pregnancyRecord?.status || currentPregnancy?.status || patient.pregnancyStatus || '').toLowerCase();
                 const isPostpartum = currentStatus === 'postpartum';
                 const [prenatalResult, postpartumResult] = await Promise.all([
-                    patientService.supabase
+                    patientService.localClient
                         .from('prenatal_visits')
                         .select('id, visit_date, visit_number, next_appt_type, status, assigned_staff, performed_by, clinical_notes, advice_given, missed_reason, staff_profiles:assigned_staff (id, full_name), performed_staff:performed_by (id, full_name)')
                         .eq('patient_id', authUser.id)
                         .order('visit_date', { ascending: true }),
-                    patientService.supabase
+                    patientService.localClient
                         .from('postpartum_visits')
                         .select('id, visit_type, scheduled_date, scheduled_at, attended_date, status, assigned_staff, assessment, notes, staff_profiles:assigned_staff (id, full_name)')
                         .eq('patient_id', authUser.id)
@@ -161,7 +161,7 @@ const MyAppointments = () => {
                 // 2. Direct lookup for remaining staff IDs
                 const remainingStaffIds = staffIds.filter(id => !staffNamesById.has(id));
                 if (remainingStaffIds.length > 0) {
-                    const { data: staffProfiles, error: directLookupError } = await patientService.supabase
+                    const { data: staffProfiles, error: directLookupError } = await patientService.localClient
                         .from('staff_profiles')
                         .select('id, full_name')
                         .in('id', remainingStaffIds);
@@ -177,12 +177,12 @@ const MyAppointments = () => {
                 const stillMissingIds = staffIds.filter(id => !staffNamesById.has(id));
                 if (stillMissingIds.length > 0 && !missingStaffNamesRpc.current) {
                     try {
-                        const { data: rpcStaff, error: rpcError } = await patientService.supabase
+                        const { data: rpcStaff, error: rpcError } = await patientService.localClient
                             .rpc('get_assigned_staff_names', { p_staff_ids: stillMissingIds });
                         if (rpcError) {
                             if (rpcError.code === 'PGRST202') {
                                 missingStaffNamesRpc.current = true;
-                                console.error('Assigned staff names are unavailable because the get_assigned_staff_names Supabase migration has not been applied.', rpcError);
+                                console.error('Assigned staff names are unavailable because the get_assigned_staff_names localClient migration has not been applied.', rpcError);
                             } else {
                                 console.error('Assigned staff name lookup failed:', rpcError);
                             }
@@ -251,7 +251,7 @@ const MyAppointments = () => {
         return () => {
             active = false;
             if (appointmentChannel) {
-                new PatientService().supabase.removeChannel(appointmentChannel);
+                new PatientService().localClient.removeChannel(appointmentChannel);
             }
         };
     }, [t]);

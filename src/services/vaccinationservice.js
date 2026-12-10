@@ -1,11 +1,11 @@
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import AuthService from './authservice';
 import { isNewbornVaccinationEligible } from '../utils/pregnancyUtils';
 
 class VaccinationService {
   constructor() {
     this.authService = new AuthService();
-    this.supabase = supabase;
+    this.localClient = localClient;
   }
 
   async getCurrentUserId() {
@@ -14,14 +14,14 @@ class VaccinationService {
   }
 
   async getCurrentUserStationId() {
-    const { data, error } = await this.supabase.rpc('get_inventory_user_scope');
+    const { data, error } = await this.localClient.rpc('get_inventory_user_scope');
     if (error) throw error;
     const scope = Array.isArray(data) ? data[0] : data;
     return scope?.station_id || null;
   }
 
   async getAssignedStaffForPatient(patientId) {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.localClient
       .from('prenatal_visits')
       .select('assigned_staff')
       .eq('patient_id', patientId)
@@ -35,7 +35,7 @@ class VaccinationService {
   }
 
   async getAssignedStaffForNewborn(newbornId) {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.localClient
       .from('newborns')
       .select('mother_id')
       .eq('id', newbornId)
@@ -46,7 +46,7 @@ class VaccinationService {
   }
 
   async getAssignedStationForPatient(patientId) {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.localClient
       .from('patient_basic_info')
       .select('station_ass')
       .eq('id', patientId)
@@ -57,7 +57,7 @@ class VaccinationService {
   }
 
   async getAssignedStationForNewborn(newbornId) {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.localClient
       .from('newborns')
       .select('mother_id')
       .eq('id', newbornId)
@@ -104,7 +104,7 @@ class VaccinationService {
 
     let stationRows = [];
     if (stationId) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from(stationTable)
         .select(`id, station_id, ${idField}, quantity`)
         .eq('station_id', stationId)
@@ -117,7 +117,7 @@ class VaccinationService {
 
     const stationRowsByItem = new Map(stationRows.map(row => [row[idField], row]));
     const findEligible = async (exactName) => {
-      let query = this.supabase
+      let query = this.localClient
         .from(table)
         .select(selectClause)
         .order('expiration_date', { ascending: true, nullsFirst: false });
@@ -162,7 +162,7 @@ class VaccinationService {
     const idField = isVaccine ? 'vaccine_id' : 'supplement_inventory_id';
 
     for (let attempt = 0; attempt < 3; attempt++) {
-      const { data: stationItem, error: fetchError } = await this.supabase
+      const { data: stationItem, error: fetchError } = await this.localClient
         .from(table)
         .select('id, quantity')
         .eq('station_id', stationId)
@@ -174,7 +174,7 @@ class VaccinationService {
         throw new Error('No stock available at your assigned station');
       }
 
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from(table)
         .update({ quantity: Number(stationItem.quantity) - 1 })
         .eq('id', stationItem.id)
@@ -196,7 +196,7 @@ class VaccinationService {
   async getVaccineInventoryId(vaccineName) {
     try {
       // Try exact match first
-      const { data: exactMatch } = await this.supabase
+      const { data: exactMatch } = await this.localClient
         .from('vaccine_inventory')
         .select('id')
         .eq('vaccine_name', vaccineName)
@@ -208,7 +208,7 @@ class VaccinationService {
       if (exactMatch) return exactMatch.id;
 
       // Try fuzzy match - check if inventory name contains the search term or vice versa
-      const { data: fuzzyMatches } = await this.supabase
+      const { data: fuzzyMatches } = await this.localClient
         .from('vaccine_inventory')
         .select('id, vaccine_name')
         .gt('quantity', 0)
@@ -242,7 +242,7 @@ class VaccinationService {
    */
   async scheduleNewbornVaccinations(newbornId, birthDate, createdBy) {
     try {
-      const { data: newborn, error: newbornError } = await this.supabase
+      const { data: newborn, error: newbornError } = await this.localClient
         .from('newborns')
         .select('condition_at_birth')
         .eq('id', newbornId)
@@ -300,7 +300,7 @@ class VaccinationService {
       const assignedStation = await this.getAssignedStationForNewborn(newbornId);
       const inserts = [];
       const updates = [];
-      const { data: existingRecords, error: existingError } = await this.supabase
+      const { data: existingRecords, error: existingError } = await this.localClient
         .from('vaccinations')
         .select('id, status, vaccinated_date, scheduled_vaccination, notes')
         .eq('newborn_id', newbornId);
@@ -363,7 +363,7 @@ class VaccinationService {
 
       for (const update of updates) {
         const { id, ...values } = update;
-        const { error } = await this.supabase
+        const { error } = await this.localClient
           .from('vaccinations')
           .update(values)
           .eq('id', id);
@@ -371,7 +371,7 @@ class VaccinationService {
       }
 
       if (inserts.length > 0) {
-        const { error } = await this.supabase
+        const { error } = await this.localClient
           .from('vaccinations')
           .insert(inserts);
 
@@ -397,7 +397,7 @@ class VaccinationService {
 
       const currentUser = await this.getCurrentUserId();
       if (!currentUser) throw new Error('No logged-in user');
-      const { data: userProfile, error: profileError } = await this.supabase
+      const { data: userProfile, error: profileError } = await this.localClient
         .from('staff_profiles')
         .select('station_ass')
         .eq('id', currentUser)
@@ -418,7 +418,7 @@ class VaccinationService {
 
       if (vaccineId) {
         // Update existing scheduled vaccine record
-        const { error: updateError } = await this.supabase
+        const { error: updateError } = await this.localClient
           .from('vaccinations')
           .update({
             vaccine_inventory_id: vaccInv.id,
@@ -451,7 +451,7 @@ class VaccinationService {
           remarks: remarks || null
         };
 
-        const { error: insertError } = await this.supabase
+        const { error: insertError } = await this.localClient
           .from('vaccinations')
           .insert([payload]);
 
@@ -476,7 +476,7 @@ class VaccinationService {
    */
   async getPendingVaccinesForPatient(patientId) {
     try {
-      const { data: vaccRecords, error } = await this.supabase
+      const { data: vaccRecords, error } = await this.localClient
         .from('vaccinations')
         .select('id, vaccine_inventory_id, dose_number, scheduled_vaccination, status, notes')
         .eq('newborn_id', patientId)
@@ -496,7 +496,7 @@ class VaccinationService {
    */
   async getScheduledVaccinesByDate(patientId) {
     try {
-      const { data: vaccRecords, error } = await this.supabase
+      const { data: vaccRecords, error } = await this.localClient
         .from('vaccinations')
         .select('id, dose_number, scheduled_vaccination, status, vaccine_inventory_id, notes')
         .eq('newborn_id', patientId)
@@ -530,7 +530,7 @@ class VaccinationService {
    */
   async getAllVaccinations() {
     try {
-      const { data: vaccRecords, error } = await this.supabase
+      const { data: vaccRecords, error } = await this.localClient
         .from('vaccinations')
         .select(`
           id,
@@ -593,7 +593,7 @@ class VaccinationService {
    */
   async getAllVaccineTypes() {
     try {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('vaccine_inventory')
         .select('vaccine_name')
         .order('vaccine_name', { ascending: true });

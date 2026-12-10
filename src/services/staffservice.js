@@ -1,11 +1,11 @@
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import AuthService from './authservice';
 
 const authService = new AuthService();
 
 export default class StaffService {
   constructor() {
-    this.supabase = supabase;
+    this.localClient = localClient;
   }
 
   /**
@@ -13,7 +13,7 @@ export default class StaffService {
    */
   async getUserTypeIdByRole(role) {
     try {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('user_type')
         .select('id, user_type')
         .order('created_at', { ascending: true });
@@ -38,7 +38,7 @@ export default class StaffService {
 
   async getAllUserRoles() {
     try {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('user_type')
         .select('id, user_type')
         .order('created_at', { ascending: true });
@@ -75,7 +75,7 @@ export default class StaffService {
         { data: staffRows, error: staffError },
         { data: directoryRows, error: directoryError }
       ] = await Promise.all([
-        this.supabase
+        this.localClient
           .from('staff_profiles')
           .select(`
             id,
@@ -87,7 +87,7 @@ export default class StaffService {
             created_at
           `)
           .order('created_at', { ascending: false }),
-        this.supabase.rpc('get_staff_directory')
+        this.localClient.rpc('get_staff_directory')
       ]);
 
       if (staffError) throw staffError;
@@ -128,7 +128,7 @@ export default class StaffService {
 
   async checkStaffAssignments(staffId) {
     try {
-      const { data: staff, error } = await this.supabase
+      const { data: staff, error } = await this.localClient
         .from('staff_profiles')
         .select('station_ass, stations:station_ass(station_name)')
         .eq('id', staffId)
@@ -142,7 +142,7 @@ export default class StaffService {
 
       const stationName = staff.stations?.station_name || 'Assigned Station';
 
-      const { count, error: countErr } = await this.supabase
+      const { count, error: countErr } = await this.localClient
         .from('patient_basic_info')
         .select('id', { count: 'exact', head: true })
         .eq('station_ass', staff.station_ass);
@@ -161,7 +161,7 @@ export default class StaffService {
   }
 
   async archiveStaff(staffId) {
-    const { error } = await this.supabase.rpc('set_staff_account_status', {
+    const { error } = await this.localClient.rpc('set_staff_account_status', {
       p_user_id: staffId,
       p_is_archived: true,
     });
@@ -169,7 +169,7 @@ export default class StaffService {
   }
 
   async restoreStaff(staffId) {
-    const { error } = await this.supabase.rpc('set_staff_account_status', {
+    const { error } = await this.localClient.rpc('set_staff_account_status', {
       p_user_id: staffId,
       p_is_archived: false,
     });
@@ -177,7 +177,7 @@ export default class StaffService {
   }
 
   async setStaffDeactivated(staffId, isDeactivated) {
-    const { error } = await this.supabase.rpc('set_staff_account_status', {
+    const { error } = await this.localClient.rpc('set_staff_account_status', {
       p_user_id: staffId,
       p_is_deactivated: Boolean(isDeactivated),
     });
@@ -189,7 +189,7 @@ export default class StaffService {
    */
   async getAllStations() {
     try {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('stations')
         .select('station_name')
         .order('station_name', { ascending: true });
@@ -219,7 +219,7 @@ export default class StaffService {
       }
 
       // Check if station already exists
-      const { data: existing } = await this.supabase
+      const { data: existing } = await this.localClient
         .from('stations')
         .select('id, station_name')
         .ilike('station_name', stationName.trim())
@@ -230,7 +230,7 @@ export default class StaffService {
       }
 
       // Insert new station
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('stations')
         .insert({
           station_name: stationName.trim(),
@@ -257,7 +257,7 @@ export default class StaffService {
       }
 
       // Check if the old station exists
-      const { data: oldStation } = await this.supabase
+      const { data: oldStation } = await this.localClient
         .from('stations')
         .select('id')
         .ilike('station_name', oldName.trim())
@@ -268,7 +268,7 @@ export default class StaffService {
       }
 
       // Check if new name already exists (and is a different station)
-      const { data: existing } = await this.supabase
+      const { data: existing } = await this.localClient
         .from('stations')
         .select('id')
         .ilike('station_name', newName.trim())
@@ -280,7 +280,7 @@ export default class StaffService {
       }
 
       // Update the station name
-      const { error } = await this.supabase
+      const { error } = await this.localClient
         .from('stations')
         .update({ station_name: newName.trim() })
         .eq('id', oldStation.id);
@@ -303,7 +303,7 @@ export default class StaffService {
       }
 
       // Find station id
-      const { data: station } = await this.supabase
+      const { data: station } = await this.localClient
         .from('stations')
         .select('id')
         .ilike('station_name', stationName.trim())
@@ -314,7 +314,7 @@ export default class StaffService {
       }
 
       // Check for assignments in staff_profiles
-      const { count: staffCount, error: staffError } = await this.supabase
+      const { count: staffCount, error: staffError } = await this.localClient
         .from('staff_profiles')
         .select('id', { count: 'exact', head: true })
         .eq('station_ass', station.id);
@@ -322,7 +322,7 @@ export default class StaffService {
       if (staffError) throw staffError;
 
       // Check for assignments in patient_basic_info
-      const { count: patientCount, error: patientError } = await this.supabase
+      const { count: patientCount, error: patientError } = await this.localClient
         .from('patient_basic_info')
         .select('id', { count: 'exact', head: true })
         .eq('station_ass', station.id);
@@ -334,7 +334,7 @@ export default class StaffService {
       }
 
       // Safe to delete
-      const { error } = await this.supabase
+      const { error } = await this.localClient
         .from('stations')
         .delete()
         .eq('id', station.id);
@@ -364,14 +364,14 @@ export default class StaffService {
       // Determine caller role from users table (fallback to staff_profiles if usertype missing)
       let callerRole = 'user';
       try {
-        const { data: userRow } = await this.supabase
+        const { data: userRow } = await this.localClient
           .from('users')
           .select('id, usertype')
           .eq('id', caller.id)
           .maybeSingle();
 
         if (userRow?.usertype) {
-          const { data: t } = await this.supabase
+          const { data: t } = await this.localClient
             .from('user_type')
             .select('user_type')
             .eq('id', userRow.usertype)
@@ -379,7 +379,7 @@ export default class StaffService {
           if (t?.user_type) callerRole = String(t.user_type).toLowerCase();
         } else {
           // fallback: if staff_profiles exists assume 'staff'
-          const { data: sp } = await this.supabase
+          const { data: sp } = await this.localClient
             .from('staff_profiles')
             .select('station_ass')
             .eq('id', caller.id)
@@ -413,7 +413,7 @@ export default class StaffService {
 
       let stationId = null;
       if (callerRole !== 'admin') {
-        const { data: callerProfile } = await this.supabase
+        const { data: callerProfile } = await this.localClient
           .from('staff_profiles')
           .select('station_ass')
           .eq('id', caller.id)
@@ -439,7 +439,7 @@ export default class StaffService {
 
       const staffId = authUser.id;
 
-      const { data: staffData, error: staffError } = await this.supabase
+      const { data: staffData, error: staffError } = await this.localClient
         .from('staff_profiles')
         .insert({
           id: staffId,
@@ -467,7 +467,7 @@ export default class StaffService {
       // If role is provided, update the user type
       if (role) {
         const userTypeId = await this.getUserTypeIdByRole(role);
-        const { error: userTypeError } = await this.supabase
+        const { error: userTypeError } = await this.localClient
           .from('users')
           .update({ usertype: userTypeId })
           .eq('id', staffId);
@@ -479,7 +479,7 @@ export default class StaffService {
         ? await authService.getOrCreateStationId(station.trim())
         : null;
 
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('staff_profiles')
         .update({
           full_name: fullName,
@@ -505,7 +505,7 @@ export default class StaffService {
   async deleteStaff(staffId) {
     try {
       // Delete from staff_profiles first
-      const { error: profileError } = await this.supabase
+      const { error: profileError } = await this.localClient
         .from('staff_profiles')
         .delete()
         .eq('id', staffId);
@@ -513,7 +513,7 @@ export default class StaffService {
       if (profileError) throw profileError;
 
       // Then delete from users table
-      const { error: userError } = await this.supabase
+      const { error: userError } = await this.localClient
         .from('users')
         .delete()
         .eq('id', staffId);
@@ -533,7 +533,7 @@ export default class StaffService {
   async getStaffById(staffId) {
     try {
       const [{ data, error }, { data: directoryRows, error: directoryError }] = await Promise.all([
-        this.supabase
+        this.localClient
         .from('staff_profiles')
         .select(`
           *,
@@ -543,7 +543,7 @@ export default class StaffService {
         `)
         .eq('id', staffId)
         .single(),
-        this.supabase.rpc('get_staff_directory')
+        this.localClient.rpc('get_staff_directory')
       ]);
 
       if (error) throw error;

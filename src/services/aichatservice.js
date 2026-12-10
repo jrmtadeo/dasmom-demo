@@ -1,7 +1,7 @@
-import supabase from "../config/supabaseclient";
+import localClient from "../config/localDataClient";
 
 export async function askAI(message) {
-  const { data, error } = await supabase.functions.invoke("gemini-chat", {
+  const { data, error } = await localClient.simulations.invoke("gemini-chat", {
     body: {
       message,
     },

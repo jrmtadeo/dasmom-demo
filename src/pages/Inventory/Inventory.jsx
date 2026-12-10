@@ -481,7 +481,7 @@ const Inventory = () => {
 
   const loadPendingVaccinations = async () => {
     try {
-      const { data, error } = await inventoryService.supabase
+      const { data, error } = await inventoryService.localClient
         .from('vaccinations')
         .select('vaccine_inventory_id')
         .in('status', ['Pending', 'Overdue']);
@@ -628,7 +628,7 @@ const Inventory = () => {
             canViewStationInventory || canDistributeToStations || canViewRecentDistributions
               ? inventoryService.getStationDistributionHistory()
               : Promise.resolve([]),
-            inventoryService.supabase.from('stations').select('id, station_name').order('station_name')
+            inventoryService.localClient.from('stations').select('id, station_name').order('station_name')
           ]);
           if (isCurrent) {
             if (inventoryResult.status === 'fulfilled') {
@@ -685,7 +685,7 @@ const Inventory = () => {
     fetchStationData();
 
     // Subscribe to station inventory tables for real-time updates
-    const stationVaccineSub = inventoryService.supabase
+    const stationVaccineSub = inventoryService.localClient
       .channel('realtime:station_vaccine_inventory')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'station_vaccine_inventory' }, () => {
         if (isCurrent) {
@@ -695,7 +695,7 @@ const Inventory = () => {
       })
       .subscribe();
 
-    const stationSupplementSub = inventoryService.supabase
+    const stationSupplementSub = inventoryService.localClient
       .channel('realtime:station_supplement_inventory')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'station_supplement_inventory' }, () => {
         if (isCurrent) {
@@ -708,8 +708,8 @@ const Inventory = () => {
     return () => {
       isCurrent = false;
       clearTimeout(refreshTimer);
-      inventoryService.supabase.removeChannel(stationVaccineSub);
-      inventoryService.supabase.removeChannel(stationSupplementSub);
+      inventoryService.localClient.removeChannel(stationVaccineSub);
+      inventoryService.localClient.removeChannel(stationSupplementSub);
     };
   }, [user?.id, mainTab, isAdmin, canViewOtherStations, canDistributeToStations, canViewStationInventory, canViewRecentDistributions, stationDataRefreshKey]);
 
@@ -1336,7 +1336,7 @@ const Inventory = () => {
       const batchField = activeTab === 'vaccines' ? 'batch' : 'batch_number';
       
       // Query existing items with same name (regardless of brand) to get the highest batch number
-      const { data, error } = await inventoryService.supabase
+      const { data, error } = await inventoryService.localClient
         .from(table)
         .select(batchField)
         .eq(nameField, itemName);
@@ -1413,7 +1413,7 @@ const Inventory = () => {
       const table = activeTab === 'vaccines' ? 'vaccine_inventory' : 'supplement_inventory';
       const nameField = activeTab === 'vaccines' ? 'vaccine_name' : 'supplement_name';
       
-      const { data, error } = await inventoryService.supabase
+      const { data, error } = await inventoryService.localClient
         .from(table)
         .select('*')
         .ilike(nameField, `%${searchValue}%`)

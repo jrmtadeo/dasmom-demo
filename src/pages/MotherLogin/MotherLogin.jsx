@@ -9,7 +9,7 @@ import logo from '../../assets/images/dasmom_logo.png';
 import AuthService from '../../services/authservice';
 import { AuthContext } from '../../context/AuthContext';
 import { useModal } from '../../context/ModalContext';
-import supabase from '../../config/supabaseclient';
+import localClient, { DEMO_MODE } from '../../config/localDataClient';
 import { useLanguage } from '../../context/LanguageContext';
 import { DASMOM_APP_URL } from '../../config/appConfig';
 import ResetPasswordModal from '../../components/ResetPasswordModal';
@@ -31,7 +31,7 @@ const MotherLogin = () => {
     };
 
     const prepareFirstLoginWelcome = async () => {
-        const { error } = await supabase.functions.invoke('mother-welcome', {
+        const { error } = await localClient.simulations.invoke('mother-welcome', {
             body: { action: 'prepare', email: email.trim().toLowerCase() },
         });
         if (error) console.error('Error preparing first-login welcome:', error);
@@ -209,6 +209,26 @@ const MotherLogin = () => {
                             <GoogleIcon size={18} aria-hidden="true" />
                             Sign in with Google
                         </button>
+                        {DEMO_MODE && (
+                            <section className="ml-demo-credentials" aria-label="Mother demo account credentials">
+                                <div className="ml-demo-credentials__heading">
+                                    <strong>Mother demo access</strong>
+                                    <span>Sample account · changes stay in this browser</span>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="ml-demo-credentials__account"
+                                    onClick={() => {
+                                        setEmail('mother@dasmom.demo');
+                                        setPassword('Demo123!');
+                                        setErrors({ email: '', password: '' });
+                                    }}
+                                >
+                                    <span><strong>Mother</strong><small>mother@dasmom.demo</small></span>
+                                    <span className="ml-demo-credentials__password">Demo123!</span>
+                                </button>
+                            </section>
+                        )}
                     </div>
 
                     {/* Right Panel - Welcome Info */}

@@ -1,4 +1,4 @@
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import AuthService from './authservice'; // ← now you have real AuthService
 
 let currentUserScopeRequest = null;
@@ -20,7 +20,7 @@ const isChoRole = (role) => {
 class InventoryService {
   constructor() {
     this.auth = new AuthService();
-    this.supabase = supabase;
+    this.localClient = localClient;
     this.subscribers = {
       vaccine_inventory: [],
       supplement_inventory: [],
@@ -28,7 +28,7 @@ class InventoryService {
   }
 
   async _ensurePermission(permissionKey) {
-    const { data, error } = await this.supabase.rpc('has_permission', {
+    const { data, error } = await this.localClient.rpc('has_permission', {
       p_permission_key: permissionKey
     });
     if (error) throw error;
@@ -37,7 +37,7 @@ class InventoryService {
 
   async _ensureAnyPermission(permissionKeys) {
     const results = await Promise.all(permissionKeys.map(p_permission_key =>
-      this.supabase.rpc('has_permission', { p_permission_key })
+      this.localClient.rpc('has_permission', { p_permission_key })
     ));
     for (const result of results) {
       if (result.error) throw result.error;
@@ -55,7 +55,7 @@ class InventoryService {
   }
 
   async _getNextStationBatch(table, stationId) {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.localClient
       .from(table)
       .select('batch')
       .eq('station_id', stationId);
@@ -87,7 +87,7 @@ class InventoryService {
     const requestKey = `${scope.userId}:${scope.stationId}`;
     let request = stationInventoryCatalogRequests.get(requestKey);
     if (!request) {
-      request = this.supabase.rpc('get_station_inventory_catalog', {
+      request = this.localClient.rpc('get_station_inventory_catalog', {
         p_station_id: scope.stationId
       });
       stationInventoryCatalogRequests.set(requestKey, request);
@@ -105,7 +105,7 @@ class InventoryService {
   }
 
   async _loadCurrentUserScope() {
-    const { data, error } = await this.supabase.rpc('get_inventory_user_scope');
+    const { data, error } = await this.localClient.rpc('get_inventory_user_scope');
     if (error) throw error;
     const scope = Array.isArray(data) ? data[0] : data;
     if (!scope?.user_id) {
@@ -141,7 +141,7 @@ class InventoryService {
 
     if (!isAdmin && !isCho) {
       if (!stationId) {
-        const { data: canViewOtherStations, error: permissionError } = await this.supabase.rpc('has_permission', {
+        const { data: canViewOtherStations, error: permissionError } = await this.localClient.rpc('has_permission', {
           p_permission_key: 'inventory.station.view.other_station'
         });
         if (permissionError) throw permissionError;
@@ -150,7 +150,7 @@ class InventoryService {
         }
         stationId = null;
       } else {
-        const { data: canViewOtherStations, error: permissionError } = await this.supabase.rpc('has_permission', {
+        const { data: canViewOtherStations, error: permissionError } = await this.localClient.rpc('has_permission', {
           p_permission_key: 'inventory.station.view.other_station'
         });
         if (permissionError) throw permissionError;
@@ -158,7 +158,7 @@ class InventoryService {
       }
     }
 
-    const { data: catalogRows, error } = await this.supabase.rpc('get_station_inventory_catalog', {
+    const { data: catalogRows, error } = await this.localClient.rpc('get_station_inventory_catalog', {
       p_station_id: stationId
     });
     if (error) throw error;
@@ -189,7 +189,7 @@ class InventoryService {
     const isAdmin = isAdminRole(scope.role);
     const isCho = isChoRole(scope.role);
 
-    const vaccineQuery = this.supabase
+    const vaccineQuery = this.localClient
       .from('vaccine_distribution')
       .select(`
         id,
@@ -203,7 +203,7 @@ class InventoryService {
         vaccine_inventory:vaccine_id (vaccine_name, brand, batch, unit)
       `);
 
-    const supplementQuery = this.supabase
+    const supplementQuery = this.localClient
       .from('supplement_distribution')
       .select(`
         id,
@@ -218,8 +218,8 @@ class InventoryService {
 
     if (!isAdmin && !isCho) {
       const [{ data: canViewOtherStations, error: otherPermissionError }, { data: canDistribute, error: distributionPermissionError }] = await Promise.all([
-        this.supabase.rpc('has_permission', { p_permission_key: 'inventory.station.view.other_station' }),
-        this.supabase.rpc('has_permission', { p_permission_key: 'inventory.main.distribute.to_stations' })
+        this.localClient.rpc('has_permission', { p_permission_key: 'inventory.station.view.other_station' }),
+        this.localClient.rpc('has_permission', { p_permission_key: 'inventory.main.distribute.to_stations' })
       ]);
       if (otherPermissionError) throw otherPermissionError;
       if (distributionPermissionError) throw distributionPermissionError;
@@ -249,7 +249,7 @@ class InventoryService {
     )];
     const releasersById = new Map();
     if (releaserIds.length > 0) {
-      const { data: releasers, error: releasersError } = await this.supabase
+      const { data: releasers, error: releasersError } = await this.localClient
         .rpc('get_distribution_releasers', { p_user_ids: releaserIds });
       if (releasersError) throw releasersError;
       for (const releaser of releasers || []) {
@@ -269,11 +269,11 @@ class InventoryService {
 
     if (stationIds.length > 0) {
       const [stationVaccineResult, stationSupplementResult] = await Promise.all([
-        this.supabase
+        this.localClient
           .from('station_vaccine_inventory')
           .select('station_id, vaccine_id, batch')
           .in('station_id', stationIds),
-        this.supabase
+        this.localClient
           .from('station_supplement_inventory')
           .select('station_id, supplement_inventory_id, batch')
           .in('station_id', stationIds)
@@ -355,7 +355,7 @@ class InventoryService {
     if (!Number.isFinite(qty) || qty <= 0) throw new Error('Quantity must be greater than zero');
 
     const station_id = await this._resolveStationId(stationName);
-    const { data: item, error: fetchError } = await this.supabase
+    const { data: item, error: fetchError } = await this.localClient
       .from('vaccine_inventory')
       .select('id, quantity')
       .eq('id', vaccineId)
@@ -365,7 +365,7 @@ class InventoryService {
     if (!item) throw new Error('Selected vaccine item was not found');
     if (item.quantity < qty) throw new Error('Insufficient vaccine stock for distribution');
 
-    const { data: updatedMain, error: updateError } = await this.supabase
+    const { data: updatedMain, error: updateError } = await this.localClient
       .from('vaccine_inventory')
       .update({ quantity: item.quantity - qty })
       .eq('id', vaccineId)
@@ -374,7 +374,7 @@ class InventoryService {
 
     if (updateError) throw updateError;
 
-    const { data: distData, error: distError } = await this.supabase
+    const { data: distData, error: distError } = await this.localClient
       .from('vaccine_distribution')
       .insert([{ 
         vaccine_id: vaccineId,
@@ -389,7 +389,7 @@ class InventoryService {
 
     if (distError) throw distError;
 
-    const { data: stationExisting, error: stationFetchError } = await this.supabase
+    const { data: stationExisting, error: stationFetchError } = await this.localClient
       .from('station_vaccine_inventory')
       .select('id, quantity, batch')
       .eq('station_id', station_id)
@@ -400,7 +400,7 @@ class InventoryService {
 
     let stationInventory;
     if (stationExisting) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('station_vaccine_inventory')
         .update({ quantity: Number(stationExisting.quantity) + qty, updated_at: distributedDate })
         .eq('id', stationExisting.id)
@@ -410,7 +410,7 @@ class InventoryService {
       stationInventory = data;
     } else {
       const stationBatch = await this._getNextStationBatch('station_vaccine_inventory', station_id);
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('station_vaccine_inventory')
         .insert([{ station_id, vaccine_id: vaccineId, quantity: qty, batch: stationBatch, updated_at: distributedDate }])
         .select()
@@ -432,7 +432,7 @@ class InventoryService {
     if (!Number.isFinite(qty) || qty <= 0) throw new Error('Quantity must be greater than zero');
 
     const station_id = await this._resolveStationId(stationName);
-    const { data: item, error: fetchError } = await this.supabase
+    const { data: item, error: fetchError } = await this.localClient
       .from('supplement_inventory')
       .select('id, quantity')
       .eq('id', supplementId)
@@ -442,7 +442,7 @@ class InventoryService {
     if (!item) throw new Error('Selected supplement item was not found');
     if (item.quantity < qty) throw new Error('Insufficient supplement stock for distribution');
 
-    const { data: updatedMain, error: updateError } = await this.supabase
+    const { data: updatedMain, error: updateError } = await this.localClient
       .from('supplement_inventory')
       .update({ quantity: item.quantity - qty })
       .eq('id', supplementId)
@@ -451,7 +451,7 @@ class InventoryService {
 
     if (updateError) throw updateError;
 
-    const { data: distData, error: distError } = await this.supabase
+    const { data: distData, error: distError } = await this.localClient
       .from('supplement_distribution')
       .insert([{ 
         supplement_id: supplementId,
@@ -465,7 +465,7 @@ class InventoryService {
 
     if (distError) throw distError;
 
-    const { data: stationExisting, error: stationFetchError } = await this.supabase
+    const { data: stationExisting, error: stationFetchError } = await this.localClient
       .from('station_supplement_inventory')
       .select('id, quantity, batch')
       .eq('station_id', station_id)
@@ -476,7 +476,7 @@ class InventoryService {
 
     let stationInventory;
     if (stationExisting) {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('station_supplement_inventory')
         .update({ quantity: Number(stationExisting.quantity) + qty, updated_at: distributedDate })
         .eq('id', stationExisting.id)
@@ -486,7 +486,7 @@ class InventoryService {
       stationInventory = data;
     } else {
       const stationBatch = await this._getNextStationBatch('station_supplement_inventory', station_id);
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('station_supplement_inventory')
         .insert([{ station_id, supplement_inventory_id: supplementId, quantity: qty, batch: stationBatch, updated_at: distributedDate }])
         .select()
@@ -530,7 +530,7 @@ class InventoryService {
         'inventory.main.stock.add',
         'inventory.main.distribute.to_stations'
       ]);
-      const query = this.supabase
+      const query = this.localClient
         .from('vaccine_inventory')
         .select('id, vaccine_name, quantity, unit, max_quantity, created_by, created_at, brand, expiration_date, doses, batch, manufactured_date, status')
         .order('created_at', { ascending: false })
@@ -610,7 +610,7 @@ class InventoryService {
         'inventory.main.stock.add',
         'inventory.main.distribute.to_stations'
       ]);
-      const query = this.supabase
+      const query = this.localClient
         .from('supplement_inventory')
         .select('id, supplement_name, quantity, unit, max_quant, created_by, created_at, brand, expiration_date, batch_number, manufactured_date, status')
         .limit(200);
@@ -661,7 +661,7 @@ class InventoryService {
     }
     if (!Array.isArray(ids) || ids.length === 0) return [];
 
-    const { error } = await this.supabase
+    const { error } = await this.localClient
       .from(table)
       .update({ status: archived ? 'archived' : 'active' })
       .in('id', ids);
@@ -680,7 +680,7 @@ class InventoryService {
     console.log('addInventoryItem called with:', { item_name, quantity, max_stock, unit, brand, expiration_date, batch_number, manufactured_date });
 
     // Check for existing item with same name, brand, and expiration date
-    let query = supabase
+    let query = localClient
       .from(table)
       .select('id, quantity');
 
@@ -728,7 +728,7 @@ class InventoryService {
 
       console.log('Updating existing item:', { existingItem, newQuantity, payload });
 
-      const { data, error } = await supabase
+      const { data, error } = await localClient
         .from(table)
         .update(payload)
         .eq('id', existingItem.id)
@@ -768,7 +768,7 @@ class InventoryService {
 
     console.log('Inserting new item with payload:', payload);
 
-    const { data, error } = await supabase
+    const { data, error } = await localClient
       .from(table)
       .insert([payload])
       .select();
@@ -800,7 +800,7 @@ class InventoryService {
       }
     }
 
-    const { data, error } = await supabase
+    const { data, error } = await localClient
       .from(table)
       .update(payload)
       .eq('id', id)
@@ -817,7 +817,7 @@ class InventoryService {
       throw new Error(`Unsupported inventory table: ${table}`);
     }
 
-    const { data, error } = await supabase
+    const { data, error } = await localClient
       .from(table)
       .delete()
       .eq('id', id)
@@ -829,7 +829,7 @@ class InventoryService {
   }
 
   subscribeToInventory(table, callback) {
-    const channel = supabase
+    const channel = localClient
       .channel(`realtime:${table}`)
       .on(
         'postgres_changes',
@@ -850,7 +850,7 @@ class InventoryService {
 
     return {
       unsubscribe: () => {
-        supabase.removeChannel(channel);
+        localClient.removeChannel(channel);
       },
     };
   }

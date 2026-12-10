@@ -1,4 +1,4 @@
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import { calculateEDD } from '../utils/pregnancyUtils';
 
 const dateOnly = value => String(value || '').slice(0, 10);
@@ -33,7 +33,7 @@ export const getUpcomingEddSchedule = async ({
 
     const firstLmpDate = addDays(startDate, -280);
     const lastLmpDate = addDays(rangeEnd, -280);
-    const { data: pregnancies, error: pregnancyError } = await supabase
+    const { data: pregnancies, error: pregnancyError } = await localClient
         .from('pregnancy_info')
         .select('id, patient_id, lmd, pregn_postp, created_at')
         .eq('pregn_postp', 'Pregnant')
@@ -53,7 +53,7 @@ export const getUpcomingEddSchedule = async ({
     const pregnancyRows = [...latestPregnancyByPatient.values()];
     if (pregnancyRows.length === 0) return [];
 
-    let patientQuery = supabase
+    let patientQuery = localClient
         .from('patient_basic_info')
         .select('id, first_name, last_name, station_ass, stations:station_ass (station_name)')
         .in('id', pregnancyRows.map(pregnancy => pregnancy.patient_id));

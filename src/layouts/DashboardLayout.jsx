@@ -9,7 +9,7 @@ import {
 import '../styles/layouts/DashboardLayout.css';
 import logo from '../assets/images/dasmom_logo.png';
 import { AuthContext } from '../context/AuthContext';
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import { useModal } from '../context/ModalContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useRolePermissions } from '../context/RolePermissionContext';
@@ -152,7 +152,7 @@ const DashboardLayout = () => {
                 const notifList = [];
 
                 // Fetch today's appointments
-                const { data: todayAppts } = await supabase
+                const { data: todayAppts } = await localClient
                     .from('prenatal_visits')
                     .select(`
                         id,
@@ -180,7 +180,7 @@ const DashboardLayout = () => {
                 }
 
                 // Fetch missed appointments (past visits not completed)
-                const { data: missedAppts } = await supabase
+                const { data: missedAppts } = await localClient
                     .from('prenatal_visits')
                     .select(`
                         id,
@@ -209,7 +209,7 @@ const DashboardLayout = () => {
                 }
 
                 // Fetch low stock inventory items (≤20% = low stock)
-                const { data: inventory } = await supabase
+                const { data: inventory } = await localClient
                     .from('vaccine_inventory')
                     .select('id, vaccine_name, quantity, max_quantity')
                     .limit(100);
@@ -235,7 +235,7 @@ const DashboardLayout = () => {
                 }
 
                 // Fetch patients with documented health conditions from prenatal_visits
-                const { data: conditionPatients } = await supabase
+                const { data: conditionPatients } = await localClient
                     .from('prenatal_visits')
                     .select(`
                         id,
@@ -294,7 +294,7 @@ const DashboardLayout = () => {
             return () => { active = false; };
         }
 
-        const subscription = supabase
+        const subscription = localClient
             .channel('notifications-channel')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'prenatal_visits' }, scheduleNotificationRefresh)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'vaccine_inventory' }, scheduleNotificationRefresh)
@@ -303,7 +303,7 @@ const DashboardLayout = () => {
         return () => {
             active = false;
             if (notificationRefreshTimer) clearTimeout(notificationRefreshTimer);
-            supabase.removeChannel(subscription);
+            localClient.removeChannel(subscription);
         };
     }, [user, isUserView]);
 

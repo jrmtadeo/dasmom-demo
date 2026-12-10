@@ -10,7 +10,7 @@ import {
 import '../../styles/pages/StationReports.css';
 import PatientService from '../../services/patientservice';
 import Legend from '../../components/Legend/Legend';
-import supabase from '../../config/supabaseclient';
+import localClient from '../../config/localDataClient';
 import ExportModal from '../../components/ExportModal';
 import ActionTooltip from '../../components/Common/ActionTooltip';
 import StaffPageLoader from '../../components/Common/StaffPageLoader';
@@ -177,7 +177,7 @@ const StationReports = () => {
         let refreshTimer = null;
         mounted.current = true;
 
-        const channel = supabase
+        const channel = localClient
             .channel('station-reports-live-data');
         const scheduleRefresh = () => {
             if (refreshTimer) clearTimeout(refreshTimer);
@@ -191,7 +191,7 @@ const StationReports = () => {
         });
         channel.subscribe((status, error) => {
             if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-                console.error(`Station Reports Supabase Realtime subscription failed: ${status}`, error || '');
+                console.error(`Station Reports localClient Realtime subscription failed: ${status}`, error || '');
             }
         });
 
@@ -199,7 +199,7 @@ const StationReports = () => {
             mounted.current = false;
             reportRequestId.current += 1;
             if (refreshTimer) clearTimeout(refreshTimer);
-            supabase.removeChannel(channel);
+            localClient.removeChannel(channel);
         };
     }, [fetchStationData]);
 
@@ -236,7 +236,7 @@ const StationReports = () => {
     const [showTemplateBuilder, setShowTemplateBuilder] = useState(false);
 
     const handleExport = async (exportConfig) => {
-        await assertReportPermission(supabase, TEMPLATE_PERMISSION_KEYS.exportStation);
+        await assertReportPermission(localClient, TEMPLATE_PERMISSION_KEYS.exportStation);
         const { format, reportPeriodText } = exportConfig;
         const exportStations = (isStationStaff && !canViewOtherStations)
             ? authorizedStations
@@ -1036,7 +1036,7 @@ const DetailModal = ({ station, onClose, navigate, canExport }) => {
     const [showDetailExportModal, setShowDetailExportModal] = useState(false);
 
     const handleDetailExport = async (exportConfig) => {
-        await assertReportPermission(supabase, TEMPLATE_PERMISSION_KEYS.exportStation);
+        await assertReportPermission(localClient, TEMPLATE_PERMISSION_KEYS.exportStation);
         const { format, reportPeriodText } = exportConfig;
         const exportData = [{
             'Station': station.name,

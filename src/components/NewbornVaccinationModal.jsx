@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import PatientService from '../services/patientservice';
 import VaccinationService from '../services/vaccinationservice';
 import { X, Syringe, CheckCircle2, RefreshCw } from 'lucide-react';
@@ -21,7 +21,7 @@ const NewbornVaccinationModal = ({ newborn, onClose, onSave }) => {
         const fetchData = async () => {
             if (!newborn?.id) return;
 
-            const { data: motherData, error: motherError } = await supabase
+            const { data: motherData, error: motherError } = await localClient
                 .from('newborns')
                 .select('mother_id, patient_basic_info!mother_id (station_ass, stations:station_ass (station_name))')
                 .eq('id', newborn.id)
@@ -29,7 +29,7 @@ const NewbornVaccinationModal = ({ newborn, onClose, onSave }) => {
 
             const station = motherData?.patient_basic_info?.stations?.station_name;
             if (station) {
-                const { data: staffData, error: staffError } = await supabase
+                const { data: staffData, error: staffError } = await localClient
                     .from('staff_profiles')
                     .select('full_name, station_ass, stations:station_ass (station_name)')
                     .ilike('stations.station_name', `%${station}%`);
@@ -41,7 +41,7 @@ const NewbornVaccinationModal = ({ newborn, onClose, onSave }) => {
                 setStaffList([]);
             }
 
-            const { data: pending, error } = await supabase
+            const { data: pending, error } = await localClient
                 .from('vaccinations')
                 .select(`id, dose_number, scheduled_vaccination, vaccine_inventory (vaccine_name), notes`)
                 .eq('newborn_id', newborn.id)
@@ -102,7 +102,7 @@ const NewbornVaccinationModal = ({ newborn, onClose, onSave }) => {
 
             for (const vaccId of selectedIds) {
                 // Get the vaccine record to find the vaccine name
-                const { data: vaccRecord, error: recordError } = await supabase
+                const { data: vaccRecord, error: recordError } = await localClient
                     .from('vaccinations')
                     .select('id, vaccine_inventory_id, notes, vaccine_inventory(vaccine_name)')
                     .eq('id', vaccId)
@@ -144,7 +144,7 @@ const NewbornVaccinationModal = ({ newborn, onClose, onSave }) => {
                     vaccine_inventory_id: isVitaminASupplement ? null : inventoryItem.id
                 };
                 
-                const { error: updateError } = await supabase
+                const { error: updateError } = await localClient
                     .from('vaccinations')
                     .update(updateData)
                     .eq('id', vaccId);

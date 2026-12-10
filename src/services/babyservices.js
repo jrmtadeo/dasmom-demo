@@ -1,4 +1,4 @@
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import PatientService from './patientservice';
 import { buildPregnancyHistory, getLatestPregnancyRecord, getPregnancyForDelivery } from '../utils/pregnancyUtils';
 import { formatMotherId, formatNewbornId, getFirstFourDigits } from '../utils/displayIds';
@@ -26,14 +26,14 @@ class BabyService {
         `;
 
       const searchQueries = [
-        supabase.from('patient_basic_info').select(patientSelect).ilike('first_name', `%${safeTerm}%`).order('created_at', { ascending: false }).limit(10),
-        supabase.from('patient_basic_info').select(patientSelect).ilike('last_name', `%${safeTerm}%`).order('created_at', { ascending: false }).limit(10),
-        supabase.from('patient_basic_info').select(patientSelect).ilike('stations.station_name', `%${safeTerm}%`).order('created_at', { ascending: false }).limit(10)
+        localClient.from('patient_basic_info').select(patientSelect).ilike('first_name', `%${safeTerm}%`).order('created_at', { ascending: false }).limit(10),
+        localClient.from('patient_basic_info').select(patientSelect).ilike('last_name', `%${safeTerm}%`).order('created_at', { ascending: false }).limit(10),
+        localClient.from('patient_basic_info').select(patientSelect).ilike('stations.station_name', `%${safeTerm}%`).order('created_at', { ascending: false }).limit(10)
       ];
 
       if (isIdSearch) {
         searchQueries.push(
-          supabase.from('patient_basic_info').select(patientSelect).order('created_at', { ascending: false }).limit(150)
+          localClient.from('patient_basic_info').select(patientSelect).order('created_at', { ascending: false }).limit(150)
         );
       }
 
@@ -68,7 +68,7 @@ class BabyService {
       if (patients.length === 0) return [];
 
       const patientIds = patients.map(patient => patient.id);
-      const { data: pregnancyRows, error: pregnancyError } = await supabase
+      const { data: pregnancyRows, error: pregnancyError } = await localClient
         .from('pregnancy_info')
         .select('id, patient_id, pregn_postp, edd, pregnancy_type, lmd, gravida, para, created_at')
         .in('patient_id', patientIds)
@@ -92,7 +92,7 @@ class BabyService {
       )];
       let stationNamesById = new Map();
       if (missingStationIds.length > 0) {
-        const { data: stationRows, error: stationError } = await supabase
+        const { data: stationRows, error: stationError } = await localClient
           .from('stations')
           .select('id, station_name')
           .in('id', missingStationIds);
@@ -148,7 +148,7 @@ class BabyService {
     const safeTerm = term.trim().replace(/%/g, '\\%');
 
     // Search by baby_name first
-    const { data: newbornsByName, error: nameError } = await supabase
+    const { data: newbornsByName, error: nameError } = await localClient
       .from('newborns')
       .select(`
         id,
@@ -170,7 +170,7 @@ class BabyService {
     if (nameError) throw nameError;
 
     // Search by mother's name (need to get patient IDs first)
-    const { data: patients, error: patientError } = await supabase
+    const { data: patients, error: patientError } = await localClient
       .from('patient_basic_info')
       .select('id')
       .or(`first_name.ilike.%${safeTerm}%,last_name.ilike.%${safeTerm}%`)
@@ -182,7 +182,7 @@ class BabyService {
     let newbornsByMother = [];
 
     if (motherIds.length > 0) {
-      const { data: newbornsByMotherData, error: motherError } = await supabase
+      const { data: newbornsByMotherData, error: motherError } = await localClient
         .from('newborns')
         .select(`
           id,
@@ -210,7 +210,7 @@ class BabyService {
     const digitsOnly = term.replace(/[^0-9]/g, '');
 
     if (isNbIdSearch) {
-      const { data: recentNewborns, error: nbIdError } = await supabase
+      const { data: recentNewborns, error: nbIdError } = await localClient
         .from('newborns')
         .select(`
           id,
@@ -288,7 +288,7 @@ class BabyService {
       const isStationStaff = ['cho personnel', 'staff'].includes(role) && stationId;
       if (role !== 'admin' && !isStationStaff) return [];
 
-      const deliveriesQuery = supabase
+      const deliveriesQuery = localClient
           .from('deliveries')
           .select(`
             id,
@@ -330,7 +330,7 @@ class BabyService {
           `)
           .order('delivery_date', { ascending: false })
           .order('created_at', { ascending: false });
-      const miscarriagesQuery = supabase
+      const miscarriagesQuery = localClient
           .from('pregnancy_info')
           .select(`
             id,
@@ -385,7 +385,7 @@ class BabyService {
 
       const deliveryIds = filtered.map(delivery => delivery.id);
       const { data: postpartumVisits, error: postpartumVisitsError } = deliveryIds.length
-        ? await supabase
+        ? await localClient
           .from('postpartum_visits')
           .select('id, delivery_id, patient_id, visit_number, visit_type, scheduled_date, scheduled_at, status, attended_date, assigned_staff, assigned_station, station_ass, personnel_present, performed_by, assessment, notes')
           .in('delivery_id', deliveryIds)
@@ -396,9 +396,9 @@ class BabyService {
       const motherIds = [...new Set(filtered.map(delivery => delivery.patient_basic_info?.id).filter(Boolean))];
       const [{ data: mothers }, { data: pregnancies }, { data: visits }] = motherIds.length
         ? await Promise.all([
-          supabase.from('patient_basic_info').select('id, date_of_birth').in('id', motherIds),
-          supabase.from('pregnancy_info').select('id, patient_id, pregnancy_type, gravida, place_of_delivery, lmd, edd, created_at').in('patient_id', motherIds).order('created_at', { ascending: false }),
-          supabase.from('prenatal_visits').select('patient_id, visit_date, status, risk_factors, bp_systolic, bp_diastolic, temp_c, pulse_bpm, resp_rate_cpm, fhr_bpm').in('patient_id', motherIds).eq('status', 'Attended').order('visit_date', { ascending: false })
+          localClient.from('patient_basic_info').select('id, date_of_birth').in('id', motherIds),
+          localClient.from('pregnancy_info').select('id, patient_id, pregnancy_type, gravida, place_of_delivery, lmd, edd, created_at').in('patient_id', motherIds).order('created_at', { ascending: false }),
+          localClient.from('prenatal_visits').select('patient_id, visit_date, status, risk_factors, bp_systolic, bp_diastolic, temp_c, pulse_bpm, resp_rate_cpm, fhr_bpm').in('patient_id', motherIds).eq('status', 'Attended').order('visit_date', { ascending: false })
         ])
         : [{ data: [] }, { data: [] }, { data: [] }];
       const motherMap = new Map((mothers || []).map(mother => [mother.id, mother]));
@@ -516,7 +516,7 @@ class BabyService {
   async recordDelivery(deliveryData, newbornData, deliveryId = null) {
     const createdBy = await this.patientService.getCurrentUserId();
     if (!createdBy) throw new Error('No logged-in user');
-    const { data: attendingProfile, error: attendingProfileError } = await supabase
+    const { data: attendingProfile, error: attendingProfileError } = await localClient
       .from('staff_profiles')
       .select('station_ass')
       .eq('id', createdBy)
@@ -529,7 +529,7 @@ class BabyService {
     if (!deliveryStationId) throw new Error('The attending staff member must have an assigned station to record a delivery.');
 
     if (deliveryData.outcome === 'Miscarriage') {
-      const { data: pregnancyRows, error: pregnancyError } = await supabase
+      const { data: pregnancyRows, error: pregnancyError } = await localClient
         .from('pregnancy_info')
         .select('*')
         .eq('patient_id', deliveryData.mother_id)
@@ -562,7 +562,7 @@ class BabyService {
         notes: deliveryData.miscarriage_info?.notes || ''
       };
 
-      const { data: miscarriagePregnancy, error: miscarriageInsertError } = await supabase
+      const { data: miscarriagePregnancy, error: miscarriageInsertError } = await localClient
         .from('pregnancy_info')
         .insert({
           patient_id: deliveryData.mother_id,
@@ -594,7 +594,7 @@ class BabyService {
       : createdBy;
     if (!attendingStaffId) throw new Error('Select the staff member who attended the delivery.');
 
-    const { data: pregnancyRows, error: pregnancyRowsError } = await supabase
+    const { data: pregnancyRows, error: pregnancyRowsError } = await localClient
       .from('pregnancy_info')
       .select('id, patient_id, pregn_postp, lmd, edd, pregnancy_type, place_of_delivery, gravida, para, miscarriage_info, created_at')
       .eq('patient_id', deliveryData.mother_id)
@@ -603,7 +603,7 @@ class BabyService {
 
     let existingPregnancyId = deliveryData.pregnancy_id || null;
     if (deliveryId && !existingPregnancyId) {
-      const { data: existingDelivery, error: existingDeliveryError } = await supabase
+      const { data: existingDelivery, error: existingDeliveryError } = await localClient
         .from('deliveries')
         .select('pregnancy_id')
         .eq('id', deliveryId)
@@ -647,7 +647,7 @@ class BabyService {
     let delivery;
     if (deliveryId) {
       // Update existing delivery
-      const { data: updatedDelivery, error: deliveryError } = await supabase
+      const { data: updatedDelivery, error: deliveryError } = await localClient
         .from('deliveries')
         .update(deliveryPayload)
         .eq('id', deliveryId)
@@ -659,7 +659,7 @@ class BabyService {
       console.log('✅ Updated delivery with ID:', deliveryId);
     } else {
       // Insert new delivery
-      const { data: newDelivery, error: deliveryError } = await supabase
+      const { data: newDelivery, error: deliveryError } = await localClient
         .from('deliveries')
         .insert([deliveryPayload])
         .select('id')
@@ -674,7 +674,7 @@ class BabyService {
     if (deliveryId && newbornArray.length > 0) {
       // Update existing newborns (assuming first newborn for simplicity)
       const newborn = newbornArray[0];
-      const { data: existingNewborns } = await supabase
+      const { data: existingNewborns } = await localClient
         .from('newborns')
         .select('id')
         .eq('delivery_id', deliveryId)
@@ -694,7 +694,7 @@ class BabyService {
           risk_level: newborn.risk_level || 'Normal'
         };
 
-        const { error: updateError } = await supabase
+        const { error: updateError } = await localClient
           .from('newborns')
           .update(newbornUpdate)
           .eq('id', newbornId);
@@ -720,7 +720,7 @@ class BabyService {
         created_by: createdBy
       }));
 
-      const { data: insertedNewborns, error: newbornError } = await supabase
+      const { data: insertedNewborns, error: newbornError } = await localClient
         .from('newborns')
         .insert(newbornInserts)
         .select('id');
@@ -741,7 +741,7 @@ class BabyService {
         const newGravida = (currentPregnancy.gravida || 1) + 1;
         const newPara = (currentPregnancy.para || 0) + 1;
         
-        const { error: postpartumInsertError } = await supabase
+        const { error: postpartumInsertError } = await localClient
           .from('pregnancy_info')
           .insert({
             patient_id: deliveryData.mother_id,
@@ -757,7 +757,7 @@ class BabyService {
         if (postpartumInsertError) throw postpartumInsertError;
 
         // Reconcile only visits belonging to this delivery's pregnancy.
-        const { data: scheduledVisits, error: visitsError } = await supabase
+        const { data: scheduledVisits, error: visitsError } = await localClient
           .from('prenatal_visits')
           .select('id, visit_date, status, next_appt_type, missed_reason')
           .eq('patient_id', deliveryData.mother_id)
@@ -782,7 +782,7 @@ class BabyService {
 
         if (staleVisitIds.length > 0) {
           const cancellationReason = 'Cancelled because delivery occurred before the scheduled prenatal visit.';
-          const { error: cancellationError } = await supabase
+          const { error: cancellationError } = await localClient
             .from('prenatal_visits')
             .update({ status: 'Cancelled', missed_reason: cancellationReason })
             .in('id', staleVisitIds);
@@ -797,7 +797,7 @@ class BabyService {
 
     let postpartumEmailError = null;
     if (!deliveryId) {
-      const { data: postpartumEmail, error: postpartumEmailInvokeError } = await supabase.functions.invoke(
+      const { data: postpartumEmail, error: postpartumEmailInvokeError } = await localClient.simulations.invoke(
         'postpartum-delivery-email',
         { body: { delivery_id: delivery.id } }
       );
@@ -862,7 +862,7 @@ class BabyService {
 
   async getStations() {
     try {
-        const { data, error } = await supabase
+        const { data, error } = await localClient
             .from('stations')
             .select('id, station_name')
             .not('station_name', 'is', null)
@@ -880,7 +880,7 @@ class BabyService {
 
   async getStaffForStation(station) {
     try {
-        const { data, error } = await supabase
+        const { data, error } = await localClient
             .from('staff_profiles')
             .select('id, full_name, station_ass')
             .order('full_name');
@@ -894,7 +894,7 @@ class BabyService {
 
   async getAllStaff() {
     try {
-        const { data, error } = await supabase
+        const { data, error } = await localClient
             .from('staff_profiles')
             .select('id, full_name, station_ass')
             .order('full_name');
@@ -911,7 +911,7 @@ class BabyService {
    */
   async getPostpartumRecords() {
     try {
-        const { data: deliveries, error } = await supabase
+        const { data: deliveries, error } = await localClient
             .from('deliveries')
             .select(`
                 id, 
@@ -939,7 +939,7 @@ class BabyService {
         const filtered = deliveries || [];
         const deliveryIds = filtered.map(delivery => delivery.id);
         const { data: postpartumVisits, error: postpartumVisitsError } = deliveryIds.length
-          ? await supabase
+          ? await localClient
             .from('postpartum_visits')
             .select('id, delivery_id, patient_id, visit_type, scheduled_at, status, attended_date, assigned_staff, personnel_present, performed_by, created_by, assessment, notes')
             .in('delivery_id', deliveryIds)
@@ -953,7 +953,7 @@ class BabyService {
         ]
           .filter(Boolean))];
         const { data: staffProfiles, error: staffError } = staffIds.length
-          ? await supabase
+          ? await localClient
             .from('staff_profiles')
             .select('id, full_name')
             .in('id', staffIds)
@@ -979,7 +979,7 @@ class BabyService {
         });
 
         const motherIds = [...new Set(filtered.map(d => d.mother_id))];
-        const { data: pregInfo } = await supabase
+        const { data: pregInfo } = await localClient
             .from('pregnancy_info')
             .select('patient_id, pregn_postp, created_at')
             .in('patient_id', motherIds)
@@ -991,7 +991,7 @@ class BabyService {
             latestPregMap.set(row.patient_id, row);
         });
 
-        const { data: riskRows } = await supabase
+        const { data: riskRows } = await localClient
             .from('prenatal_visits')
             .select('patient_id, calculated_risk, visit_date')
             .in('patient_id', motherIds)
@@ -1115,7 +1115,7 @@ class BabyService {
       throw new Error('Attended date and personnel present are required to record an attended postpartum visit.');
     }
 
-    const { error } = await supabase
+    const { error } = await localClient
       .from('postpartum_visits')
       .update({
         status,

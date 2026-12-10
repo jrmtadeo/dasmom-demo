@@ -61,14 +61,14 @@ const VisitScheduleManager = ({ patientId, onClose, onChanged }) => {
         try {
             const [access, session, patientResult, pregnancyResult, deliveryResult, prenatalResult, postpartumResult, maternalVaccineResult, newbornResult] = await Promise.all([
                 service.getCurrentUserAccess(),
-                service.supabase.auth.getUser(),
-                service.supabase.from('patient_basic_info').select('id, station_ass').eq('id', patientId).single(),
-                service.supabase.from('pregnancy_info').select('lmd').eq('patient_id', patientId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-                service.supabase.from('deliveries').select('id, station_ass').eq('mother_id', patientId).order('delivery_date', { ascending: false }).limit(1).maybeSingle(),
-                service.supabase.from('prenatal_visits').select('id, visit_date, visit_number, status, trimester, gestational_age').eq('patient_id', patientId).order('visit_date', { ascending: true }),
-                service.supabase.from('postpartum_visits').select('id, delivery_id, visit_type, visit_number, scheduled_date, scheduled_at, status').eq('patient_id', patientId).order('scheduled_date', { ascending: true }),
-                service.supabase.from('vaccinations').select('id, patient_id, newborn_id, dose_number, scheduled_vaccination, vaccinated_date, status, notes').eq('patient_id', patientId).order('scheduled_vaccination', { ascending: true }),
-                service.supabase.from('newborns').select('id, baby_name, mother_id').eq('mother_id', patientId)
+                service.localClient.auth.getUser(),
+                service.localClient.from('patient_basic_info').select('id, station_ass').eq('id', patientId).single(),
+                service.localClient.from('pregnancy_info').select('lmd').eq('patient_id', patientId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+                service.localClient.from('deliveries').select('id, station_ass').eq('mother_id', patientId).order('delivery_date', { ascending: false }).limit(1).maybeSingle(),
+                service.localClient.from('prenatal_visits').select('id, visit_date, visit_number, status, trimester, gestational_age').eq('patient_id', patientId).order('visit_date', { ascending: true }),
+                service.localClient.from('postpartum_visits').select('id, delivery_id, visit_type, visit_number, scheduled_date, scheduled_at, status').eq('patient_id', patientId).order('scheduled_date', { ascending: true }),
+                service.localClient.from('vaccinations').select('id, patient_id, newborn_id, dose_number, scheduled_vaccination, vaccinated_date, status, notes').eq('patient_id', patientId).order('scheduled_vaccination', { ascending: true }),
+                service.localClient.from('newborns').select('id, baby_name, mother_id').eq('mother_id', patientId)
             ]);
             const failures = [patientResult, pregnancyResult, deliveryResult, prenatalResult, postpartumResult, maternalVaccineResult, newbornResult]
                 .find(result => result.error);
@@ -76,7 +76,7 @@ const VisitScheduleManager = ({ patientId, onClose, onChanged }) => {
 
             const children = newbornResult.data || [];
             const newbornVaccineResult = children.length
-                ? await service.supabase.from('vaccinations')
+                ? await service.localClient.from('vaccinations')
                     .select('id, patient_id, newborn_id, dose_number, scheduled_vaccination, vaccinated_date, status, notes')
                     .in('newborn_id', children.map(child => child.id))
                     .order('scheduled_vaccination', { ascending: true })
@@ -180,7 +180,7 @@ const VisitScheduleManager = ({ patientId, onClose, onChanged }) => {
             };
             if (visit.category === 'postpartum') payload.scheduled_at = preserveManilaTime(nextDate, visit.scheduled_at);
             const targetColumn = visit.category === 'newborn_vaccination' ? 'newborn_id' : 'patient_id';
-            const { data, error: updateError } = await service.supabase.from(table)
+            const { data, error: updateError } = await service.localClient.from(table)
                 .update(payload)
                 .eq('id', visit.id)
                 .eq(targetColumn, targetId)
@@ -194,7 +194,7 @@ const VisitScheduleManager = ({ patientId, onClose, onChanged }) => {
                 await service.resequencePrenatalVisitNumbers(patientId);
             }
             try {
-                const { data: notification, error: notificationError } = await service.supabase.functions.invoke('visit-reschedule-email', {
+                const { data: notification, error: notificationError } = await service.localClient.simulations.invoke('visit-reschedule-email', {
                     body: {
                         event_id: eventId,
                         visit_id: visit.id,
@@ -226,7 +226,7 @@ const VisitScheduleManager = ({ patientId, onClose, onChanged }) => {
         setBusy(true);
         setError('');
         try {
-            const { error: updateError } = await service.supabase.rpc('cancel_future_scheduled_visit', {
+            const { error: updateError } = await service.localClient.rpc('cancel_future_scheduled_visit', {
                 p_visit_kind: visit.category,
                 p_visit_id: visit.id,
                 p_patient_id: patientId
@@ -269,13 +269,13 @@ const VisitScheduleManager = ({ patientId, onClose, onChanged }) => {
         try {
             let result;
             if (kind === 'prenatal') {
-                const pregnancyResult = await service.supabase.from('pregnancy_info')
+                const pregnancyResult = await service.localClient.from('pregnancy_info')
                     .select('lmd').eq('patient_id', patientId).order('created_at', { ascending: false }).limit(1).maybeSingle();
                 if (pregnancyResult.error) throw pregnancyResult.error;
                 if (!pregnancyResult.data?.lmd) throw new Error('A current pregnancy with an LMP is required to add a prenatal visit.');
                 const week = service.calculateWeeksAtDate(pregnancyResult.data?.lmd, date);
                 const nextNumber = Math.max(0, ...visits.filter(visit => visit.category === kind).map(visit => Number(visit.visit_number) || 0)) + 1;
-                result = await service.supabase.from('prenatal_visits').insert({
+                result = await service.localClient.from('prenatal_visits').insert({
                     patient_id: patientId, created_by: userId, visit_date: date, visit_number: nextNumber,
                     trimester: service.getTrimesterFromWeek(week), gestational_age: `${week}w`,
                     next_appt_type: label.trim() || 'Additional prenatal visit', status: 'Scheduled',
@@ -284,7 +284,7 @@ const VisitScheduleManager = ({ patientId, onClose, onChanged }) => {
             } else if (kind === 'postpartum') {
                 const latest = visits.filter(visit => visit.category === 'postpartum')
                     .reduce((max, visit) => Math.max(max, Number(visit.visit_number) || 0), 0);
-                result = await service.supabase.from('postpartum_visits').insert({
+                result = await service.localClient.from('postpartum_visits').insert({
                     delivery_id: delivery.id, patient_id: patientId, visit_number: latest + 1,
                     scheduled_date: date, scheduled_at: preserveManilaTime(date), visit_type: label.trim() || 'Additional follow-up',
                     status: 'Scheduled', assigned_station: delivery.station_ass || patient.station_ass,
@@ -294,7 +294,7 @@ const VisitScheduleManager = ({ patientId, onClose, onChanged }) => {
                 const targetId = kind === 'newborn_vaccination' ? newbornId : patientId;
                 const targetColumn = kind === 'newborn_vaccination' ? 'newborn_id' : 'patient_id';
                 const nextNumber = Math.max(0, ...visits.filter(visit => visit.category === kind).map(visit => Number(visit.dose_number) || 0)) + 1;
-                result = await service.supabase.from('vaccinations').insert({
+                result = await service.localClient.from('vaccinations').insert({
                     [targetColumn]: targetId, dose_number: nextNumber, scheduled_vaccination: date,
                     vaccinated_date: null, status: 'Pending', created_by: userId, station_ass: patient.station_ass,
                     ...(kind === 'maternal_vaccination' && delivery?.id ? { delivery_id: delivery.id } : {}),

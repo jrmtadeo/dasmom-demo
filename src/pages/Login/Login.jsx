@@ -6,7 +6,7 @@ import '../../styles/pages/Login.css';
 import logo from '../../assets/images/dasmom_logo.png';
 import AuthService from '../../services/authservice.js';
 import { AuthContext } from '../../context/AuthContext';
-import supabase from '../../config/supabaseclient';
+import localClient, { DEMO_MODE } from '../../config/localDataClient';
 import { DASMOM_APP_URL, PASSWORD_RESET_URL } from '../../config/appConfig';
 
 const authService = new AuthService();
@@ -72,7 +72,7 @@ export default function Login() {
 
   const [errors, setErrors] = useState({ email: '', password: '', form: '', general: '' });
   const [isLoading, setIsLoading] = useState(false);
-  const [attempts, setAttempts] = useState(0);
+  const [, setAttempts] = useState(0);
   const [isLocked, setIsLocked] = useState(false);
   const [lockTimer, setLockTimer] = useState(0);
 
@@ -183,7 +183,7 @@ export default function Login() {
     if (!forgotEmail.trim()) return;
 
         setIsLoading(true);
-        supabase.functions.invoke('password-reset', {
+        localClient.simulations.invoke('password-reset', {
             body: {
                 email: forgotEmail.trim().toLowerCase(),
             redirectTo: PASSWORD_RESET_URL,
@@ -385,6 +385,34 @@ export default function Login() {
                     <GoogleIcon size={18} aria-hidden="true" />
                     Sign in with Google
                 </button>
+
+                {DEMO_MODE && (
+                    <section className="demo-credentials" aria-label="Demo account credentials">
+                        <div className="demo-credentials__heading">
+                            <strong>Demo access</strong>
+                            <span>Sample accounts · changes stay in this browser</span>
+                        </div>
+                        {[
+                            { label: 'Admin', email: 'admin@dasmom.demo' },
+                            { label: 'CHO Personnel', email: 'cho.personnel@dasmom.demo' },
+                            { label: 'Station Staff', email: 'staff@dasmom.demo' },
+                        ].map(account => (
+                            <button
+                                type="button"
+                                className="demo-credentials__account"
+                                key={account.email}
+                                onClick={() => {
+                                    setEmail(account.email);
+                                    setPassword('Demo123!');
+                                    setErrors({ email: '', password: '', form: '', general: '' });
+                                }}
+                            >
+                                <span><strong>{account.label}</strong><small>{account.email}</small></span>
+                                <span className="demo-credentials__password">Demo123!</span>
+                            </button>
+                        ))}
+                    </section>
+                )}
 
                 <div className="last-login" aria-label="Last activity"><Clock size={12} aria-hidden="true" /><span>Last login: {lastLogin.time} · {lastLogin.device}</span></div>
                 <div className="login-notice" role="note"><p>Authorized personnel only. Access is monitored and recorded for security purposes.</p></div>

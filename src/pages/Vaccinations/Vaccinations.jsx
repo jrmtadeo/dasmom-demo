@@ -6,7 +6,7 @@ import PatientService from '../../services/patientservice';
 import BabyService from '../../services/babyservices';
 import VaccinationService from '../../services/vaccinationservice';
 import InventoryService from '../../services/inventoryservice';
-import supabase from '../../config/supabaseclient';
+import localClient from '../../config/localDataClient';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useModal } from '../../context/ModalContext';
 import { useRolePermissions } from '../../context/RolePermissionContext';
@@ -128,7 +128,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
             let stationName = null;
 
             if (patientType === 'Mother') {
-                const { data, error } = await supabase
+                const { data, error } = await localClient
                     .from('patient_basic_info')
                     .select('station_ass, stations:station_ass (station_name)')
                     .eq('id', patientId)
@@ -139,7 +139,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
                 stationName = data?.stations?.station_name ?? null;
 
                 if (stationId && !stationName) {
-                    const { data: stationRow, error: stationError } = await supabase
+                    const { data: stationRow, error: stationError } = await localClient
                         .from('stations')
                         .select('station_name')
                         .eq('id', stationId)
@@ -149,7 +149,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
                     }
                 }
             } else {
-                const { data, error } = await supabase
+                const { data, error } = await localClient
                     .from('newborns')
                     .select('mother_id, patient_basic_info!mother_id (station_ass, stations:station_ass (station_name))')
                     .eq('id', patientId)
@@ -164,7 +164,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
             if (!stationId && fallbackStationName) {
                 const stationLookup = fallbackStationName.split(',')[0].trim();
                 if (stationLookup) {
-                    const { data: stationRow, error: stationError } = await supabase
+                    const { data: stationRow, error: stationError } = await localClient
                         .from('stations')
                         .select('id, station_name')
                         .ilike('station_name', `%${stationLookup}%`)
@@ -491,7 +491,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
             const barangayHint = stationName || patient.station || '';
             const barangay = barangayHint.split(',')[0].trim();
             if (barangay) {
-                const { data: staffData } = await supabase
+                const { data: staffData } = await localClient
                     .from('staff_profiles')
                     .select('full_name, station_ass, stations:station_ass (station_name)')
                     .ilike('stations.station_name', `%${barangay}%`);
@@ -513,7 +513,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
             }
 
             // 3. Fetch pending scheduled vaccinations for the patient
-            const pendingQuery = supabase
+            const pendingQuery = localClient
                 .from('vaccinations')
                 .select(`id, dose_number, scheduled_vaccination, vaccinated_date, status, vaccine_inventory (vaccine_name), notes`)
                 .eq('status', 'Pending')
@@ -679,7 +679,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
                 if (selectedScheduledIds.length > 0) {
                     // Only update checked scheduled vaccination records, do not insert new rows.
                     for (const [index, scheduledId] of selectedScheduledIds.entries()) {
-                        const { data: vaccRecord, error: recordError } = await supabase
+                        const { data: vaccRecord, error: recordError } = await localClient
                             .from('vaccinations')
                             .select('id, vaccine_inventory_id, notes')
                             .eq('id', scheduledId)
@@ -691,7 +691,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
                             : null;
                         const selectedBrand = selectedVaccineName ? (selectedVaccineBrands[selectedVaccineName] || null) : null;
                         const { data: scheduledInventory, error: scheduledInventoryError } = vaccRecord?.vaccine_inventory_id
-                            ? await supabase.from('vaccine_inventory').select('vaccine_name').eq('id', vaccRecord.vaccine_inventory_id).maybeSingle()
+                            ? await localClient.from('vaccine_inventory').select('vaccine_name').eq('id', vaccRecord.vaccine_inventory_id).maybeSingle()
                             : { data: null, error: null };
                         if (scheduledInventoryError) throw scheduledInventoryError;
                         const vaccineMatch = vaccRecord?.notes?.match(/(?:\d+)(?:st|nd|rd|th) dose of (.+)/);
@@ -719,7 +719,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
                             updateData.vaccine_inventory_id = vaccineInvId;
                         }
 
-                        const { error: updateError } = await supabase
+                        const { error: updateError } = await localClient
                             .from('vaccinations')
                             .update(updateData)
                             .eq('id', scheduledId);
@@ -786,7 +786,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
                         console.log('Inserting vaccination record:', vaccinationRecord);
 
                         // Insert vaccination record
-                        const { error: insertError } = await supabase.from('vaccinations').insert([vaccinationRecord]);
+                        const { error: insertError } = await localClient.from('vaccinations').insert([vaccinationRecord]);
 
                         if (insertError) {
                             console.error('Insert vaccination error:', insertError);
@@ -826,7 +826,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
 
                     if (vaccInv) {
                         vaccinationRecord.vaccine_inventory_id = vaccInv.id;
-                        const { error: insertError } = await supabase.from('vaccinations').insert([vaccinationRecord]);
+                        const { error: insertError } = await localClient.from('vaccinations').insert([vaccinationRecord]);
                         if (insertError) throw insertError;
 
                         await vaccinationService.decrementStationInventory({
@@ -836,7 +836,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
                         });
                     } else {
                         console.log(`⚠️ Vaccine not in inventory, creating manual record for: ${form.vaccine}`);
-                        const { error: insertError } = await supabase.from('vaccinations').insert([vaccinationRecord]);
+                        const { error: insertError } = await localClient.from('vaccinations').insert([vaccinationRecord]);
                         if (insertError) throw insertError;
                     }
 
@@ -879,7 +879,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
 
                 // Handle newborn patient type
                 if (form.patientType === 'Newborn') {
-                    const { data: nb } = await supabase.from('newborns').select('mother_id, baby_name').eq('id', patientId).maybeSingle();
+                    const { data: nb } = await localClient.from('newborns').select('mother_id, baby_name').eq('id', patientId).maybeSingle();
                     if (nb?.mother_id) {
                         targetPatientId = nb.mother_id;
                         notesText = `Administered to newborn: ${nb.baby_name || form.patientName}${form.remarks ? ' - ' + form.remarks : ''}`;
@@ -897,7 +897,7 @@ export const RecordModal = ({ mode, initialPatientType, initialPatientName, init
                 };
 
                 // 1. Insert record first
-                const { error: supplementError } = await supabase.from('supplements').insert([supplementRecord]);
+                const { error: supplementError } = await localClient.from('supplements').insert([supplementRecord]);
                 if (supplementError) throw supplementError;
 
                 // 2. Decrement station inventory only after insert succeeds
@@ -1446,7 +1446,7 @@ const Vaccinations = () => {
                 suppInvData
             ] = await Promise.all([
                 patientService.getArchivedPatientIds(),
-                supabase
+                localClient
                     .from('vaccinations')
                     .select(`
                         id,
@@ -1468,17 +1468,17 @@ const Vaccinations = () => {
                     `)
                     .or('patient_id.not.is.null,newborn_id.not.is.null')
                     .order('created_at', { ascending: false }),
-                supabase
+                localClient
                     .from('supplements')
                     .select('id, patient_id, supplement_inventory_id, dosage, created_at, created_by, administered_by, station_ass, notes, status')
                     .order('created_at', { ascending: false }),
-                supabase
+                localClient
                     .from('patient_basic_info')
                     .select('id, first_name, last_name, station_ass, stations:station_ass (station_name), province'),
-                supabase
+                localClient
                     .from('newborns')
                     .select('id, baby_name, mother_id, created_at'),
-                supabase
+                localClient
                     .from('staff_profiles')
                     .select('id, full_name'),
                 inventoryService.getVaccineInventory(),

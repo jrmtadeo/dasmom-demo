@@ -1,6 +1,6 @@
 import React, { createContext, useState, useEffect, useRef } from 'react';
 import AuthService from '../services/authservice';
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 
 export const AuthContext = createContext({
   user: null,
@@ -28,7 +28,7 @@ export const AuthProvider = ({ children }) => {
           authService.clearUser();
         }
         
-        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        const { data: { session }, error: sessionError } = await localClient.auth.getSession();
         
         if (sessionError || !session?.user) {
           if (isMounted && requestId === initRequest) {
@@ -51,12 +51,12 @@ export const AuthProvider = ({ children }) => {
                   'dasmom_google_login_error',
                   'This Google account is not linked to a registered DasMom account.'
                 );
-                const { error: cleanupError } = await supabase.functions.invoke('google-account-check', {
+                const { error: cleanupError } = await localClient.simulations.invoke('google-account-check', {
                   body: { action: 'cleanup' },
                 });
                 if (cleanupError) console.error('Unable to clean up unregistered Google account:', cleanupError);
               }
-              await supabase.auth.signOut();
+              await localClient.auth.signOut();
             }
             // Only update state if user changed to prevent re-render storms
             if (!userRef.current || userRef.current.id !== current?.id || userRef.current.role !== current?.role) {
@@ -81,7 +81,7 @@ export const AuthProvider = ({ children }) => {
 
     initAuth(false);
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: { subscription } } = localClient.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') {
         initRequest += 1;
         authService.clearUser();

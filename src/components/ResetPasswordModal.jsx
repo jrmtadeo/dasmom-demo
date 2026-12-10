@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Mail, X } from 'lucide-react';
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import { PASSWORD_RESET_URL } from '../config/appConfig';
 
 const ResetPasswordModal = ({ isOpen, onClose, initialEmail = '', targetUserId = null }) => {
@@ -37,7 +37,7 @@ const ResetPasswordModal = ({ isOpen, onClose, initialEmail = '', targetUserId =
 
         setIsLoading(true);
         try {
-            const { error: resetError } = await supabase.functions.invoke('password-reset', {
+            const { error: resetError } = await localClient.simulations.invoke('password-reset', {
                 body: {
                     email: trimmedEmail,
                     redirectTo: PASSWORD_RESET_URL,

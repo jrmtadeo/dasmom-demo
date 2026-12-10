@@ -23,7 +23,7 @@ import {
     Loader2,
     Plus
 } from 'lucide-react';
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import '../styles/components/RolePermissionManagement.css';
 
 /* ════════════════════════════════════════════════════════════════
@@ -121,11 +121,11 @@ const RolePermissionManagement = () => {
             setLoading(true);
             setError('');
             const [roleResult, catalogResult, permissionResult] = await Promise.all([
-                supabase.from('user_type').select('id, user_type').order('user_type'),
-                supabase.from('role_permission_catalog')
+                localClient.from('user_type').select('id, user_type').order('user_type'),
+                localClient.from('role_permission_catalog')
                     .select('permission_key, category, label, description, display_order')
                     .order('display_order'),
-                supabase.from('role_permissions')
+                localClient.from('role_permissions')
                     .select('role_id, permission_key, is_allowed'),
             ]);
 
@@ -245,7 +245,7 @@ const RolePermissionManagement = () => {
         setError('');
     };
 
-    // ── Save changes to Supabase ──
+    // ── Save changes to localClient ──
     const saveChanges = async () => {
         if (!selectedRoleId || dirtyKeys.length === 0 || saving) return;
         setSaving(true);
@@ -259,7 +259,7 @@ const RolePermissionManagement = () => {
         }));
 
         try {
-            const { data, error: saveError } = await supabase
+            const { data, error: saveError } = await localClient
                 .from('role_permissions')
                 .upsert(updates, { onConflict: 'role_id,permission_key' })
                 .select('role_id, permission_key, is_allowed');
@@ -294,15 +294,15 @@ const RolePermissionManagement = () => {
         setError('');
         setNotice('');
         try {
-            const { data: roleId, error: createError } = await supabase.rpc('create_user_type', {
+            const { data: roleId, error: createError } = await localClient.rpc('create_user_type', {
                 p_user_type: name,
             });
             if (createError) throw createError;
             if (!roleId) throw new Error('The user type was created without a role ID.');
 
             const [roleResult, permissionResult] = await Promise.all([
-                supabase.from('user_type').select('id, user_type').order('user_type'),
-                supabase.from('role_permissions').select('role_id, permission_key, is_allowed'),
+                localClient.from('user_type').select('id, user_type').order('user_type'),
+                localClient.from('role_permissions').select('role_id, permission_key, is_allowed'),
             ]);
             if (roleResult.error) throw roleResult.error;
             if (permissionResult.error) throw permissionResult.error;
@@ -389,7 +389,7 @@ const RolePermissionManagement = () => {
                     </div>
                     <div>
                         <h2 id="role-permissions-title">Role and Permission Management</h2>
-                        <p>Changes are enforced by Supabase database policies and logged in the permission audit trail.</p>
+                        <p>Changes are enforced by localClient database policies and logged in the permission audit trail.</p>
                     </div>
                 </div>
 

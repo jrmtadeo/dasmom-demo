@@ -8,7 +8,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import PatientService from '../../services/patientservice';
 import '../../styles/components/ScheduledVisitModal.css';
-import supabase from '../../config/supabaseclient';
+import localClient from '../../config/localDataClient';
 import { formatMotherId } from '../../utils/displayIds';
 import VisitScheduleManager from '../VisitScheduleManager';
 
@@ -30,7 +30,7 @@ const ScheduledVisitModal = ({ visit, onClose, onScheduleChanged }) => {
         const fetchPatientVisits = async () => {
             try {
                 if (isPostpartum) {
-                    const { data, error } = await supabase
+                    const { data, error } = await localClient
                         .from('postpartum_visits')
                         .select('*')
                         .eq('patient_id', visit.patientId)
@@ -44,7 +44,7 @@ const ScheduledVisitModal = ({ visit, onClose, onScheduleChanged }) => {
                     }));
                     setPatientVisits(normalized);
                 } else {
-                    const { data, error } = await supabase
+                    const { data, error } = await localClient
                         .from('prenatal_visits')
                         .select('*')
                         .eq('patient_id', visit.patientId)
@@ -68,7 +68,7 @@ const ScheduledVisitModal = ({ visit, onClose, onScheduleChanged }) => {
         const fetchPatientStation = async () => {
             if (!visit?.patientId) return;
             try {
-                const { data, error } = await supabase
+                const { data, error } = await localClient
                     .from('patient_basic_info')
                     .select('station_ass, stations:station_ass (station_name)')
                     .eq('id', visit.patientId)

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import BabyService from '../../services/babyservices';
 import PatientService from '../../services/patientservice';
-import supabase from '../../config/supabaseclient';
+import localClient from '../../config/localDataClient';
 import * as XLSX from 'xlsx';
 import ExportModal from '../../components/ExportModal';
 import Legend from '../../components/Legend/Legend';
@@ -57,7 +57,7 @@ const DetailModal = ({ mother, onClose }) => {
             try {
                 setLoading(true);
                 // Fetch delivery record with staff info
-                const { data: deliveries, error: deliveryError } = await supabase
+                const { data: deliveries, error: deliveryError } = await localClient
                     .from('deliveries')
                     .select(`
                         id,

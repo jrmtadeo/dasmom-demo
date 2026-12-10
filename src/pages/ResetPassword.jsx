@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import { Eye, EyeOff, Check, XCircle, CheckCircle2, AlertCircle } from 'lucide-react';
 import '../styles/pages/MotherLogin.css';
 
@@ -21,7 +21,7 @@ export default function ResetPassword() {
 
     // Initial session check
     useEffect(() => {
-        supabase.auth.getSession().then(({ data, error }) => {
+        localClient.auth.getSession().then(({ data, error }) => {
             if (error || !data.session) {
                 // If there's no active session, the link is either invalid or expired
                 setIsExpired(true);
@@ -46,7 +46,7 @@ export default function ResetPassword() {
         if (!isValid) return;
 
         setSaving(true);
-        const { error: updateError } = await supabase.auth.updateUser({ password });
+        const { error: updateError } = await localClient.auth.updateUser({ password });
         setSaving(false);
         
         if (updateError) {

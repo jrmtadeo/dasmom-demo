@@ -9,7 +9,7 @@ import PatientService from '../../services/patientservice';
 import BabyService from '../../services/babyservices';
 import { AuthContext } from '../../context/AuthContext';
 import { formatMotherId } from '../../utils/displayIds';
-import supabase from '../../config/supabaseclient';
+import localClient from '../../config/localDataClient';
 import StaffPageLoader from '../../components/Common/StaffPageLoader';
 import '../../styles/pages/AddPrenatalVisit.css';
 import '../../styles/pages/PatientProfile.css';
@@ -156,7 +156,7 @@ const AddPostpartumVisit = () => {
         let active = true;
         Promise.all([
             patientService.getCurrentUserAccess(),
-            supabase.from('stations').select('id, station_name').order('station_name')
+            localClient.from('stations').select('id, station_name').order('station_name')
         ]).then(([access, result]) => {
             if (!active) return;
             setUserAccess(access);
@@ -176,7 +176,7 @@ const AddPostpartumVisit = () => {
                 const visitId = location.state?.visitId;
 
                 if (visitId) {
-                    const { data: scheduledVisit, error: scheduledVisitError } = await supabase
+                    const { data: scheduledVisit, error: scheduledVisitError } = await localClient
                         .from('postpartum_visits')
                         .select('patient_id, delivery_id')
                         .eq('id', visitId)
@@ -185,7 +185,7 @@ const AddPostpartumVisit = () => {
                     if (!scheduledVisit) throw new Error('The selected postpartum visit could not be found.');
 
                     if (scheduledVisit.delivery_id) {
-                        const { data: linkedDelivery, error: linkedDeliveryError } = await supabase
+                        const { data: linkedDelivery, error: linkedDeliveryError } = await localClient
                             .from('deliveries')
                             .select('mother_id')
                             .eq('id', scheduledVisit.delivery_id)
@@ -203,7 +203,7 @@ const AddPostpartumVisit = () => {
 
                 const [patientData, deliveryRes, visitsRes] = await Promise.all([
                     patientService.getPatientById(resolvedPatientId),
-                    supabase
+                    localClient
                         .from('deliveries')
                         .select(`
                             id,
@@ -222,7 +222,7 @@ const AddPostpartumVisit = () => {
                         .order('delivery_date', { ascending: false })
                         .limit(1)
                         .maybeSingle(),
-                    supabase
+                    localClient
                         .from('postpartum_visits')
                         .select('*')
                         .eq('patient_id', resolvedPatientId)
@@ -299,7 +299,7 @@ const AddPostpartumVisit = () => {
         const loadStaff = async () => {
             try {
                 const targetStation = patient?.stationId || delivery?.station_ass || userAccess?.stationId;
-                let query = supabase.from('staff_profiles').select('id, full_name, station_ass').order('full_name');
+                let query = localClient.from('staff_profiles').select('id, full_name, station_ass').order('full_name');
                 if (targetStation && userAccess?.role !== 'admin') {
                     query = query.eq('station_ass', targetStation);
                 }
@@ -495,7 +495,7 @@ const AddPostpartumVisit = () => {
 
             // Update assigned_staff and station_ass on postpartum_visits table if present
             if (actualStationId || formData.assignedStaffId) {
-                await supabase
+                await localClient
                     .from('postpartum_visits')
                     .update({
                         ...(actualStationId ? { station_ass: actualStationId } : {}),

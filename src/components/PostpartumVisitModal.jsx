@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { Activity, CheckCircle2, ClipboardList, RefreshCw, UserRound, X } from 'lucide-react';
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import { AuthContext } from '../context/AuthContext';
 import BabyService from '../services/babyservices';
 import { useModal } from '../context/ModalContext';
@@ -64,9 +64,9 @@ const PostpartumVisitModal = ({ mother, onClose, onSave }) => {
 
     useEffect(() => {
         const loadStaff = async () => {
-            const { data: profile } = await supabase.from('staff_profiles').select('station_ass').eq('id', user?.id || '').maybeSingle();
+            const { data: profile } = await localClient.from('staff_profiles').select('station_ass').eq('id', user?.id || '').maybeSingle();
             const stationId = mother.stationId || profile?.station_ass;
-            let query = supabase.from('staff_profiles').select('id, full_name, station_ass').order('full_name');
+            let query = localClient.from('staff_profiles').select('id, full_name, station_ass').order('full_name');
             if (stationId) query = query.eq('station_ass', stationId);
             const { data } = await query;
             const options = data || [];

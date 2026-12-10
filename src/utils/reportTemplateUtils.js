@@ -252,8 +252,8 @@ export const buildTemplateTable = ({ reportType, fields, dataRows, layout }) => 
     return { columns, rows };
 };
 
-export const assertReportPermission = async (supabase, permissionKey) => {
-    const { data, error } = await supabase.rpc('has_permission', {
+export const assertReportPermission = async (localClient, permissionKey) => {
+    const { data, error } = await localClient.rpc('has_permission', {
         p_permission_key: permissionKey
     });
     if (error) throw error;
@@ -275,8 +275,8 @@ export const exportTemplateReport = async ({
     const exportPermission = String(reportType || '').startsWith('analytics.')
         ? TEMPLATE_PERMISSION_KEYS.exportAnalytics
         : TEMPLATE_PERMISSION_KEYS.exportStation;
-    const { default: supabase } = await import('../config/supabaseclient.js');
-    await assertReportPermission(supabase, exportPermission);
+    const { default: localClient } = await import('../config/localDataClient.js');
+    await assertReportPermission(localClient, exportPermission);
 
     const safeTitle = String(reportTitle || 'Report').replace(/[<>:"/\\|?*]+/g, '-').slice(0, 100);
     const dateStamp = new Date().toISOString().slice(0, 10);

@@ -11,7 +11,7 @@ import PregnancyProgressCard from '../../components/MotherDashboard/PregnancyPro
 import WelcomeMotherModal from '../../components/MotherDashboard/WelcomeMotherModal';
 import AuthService from '../../services/authservice';
 import { getMotherDashboardData } from '../../services/motherDashboardService';
-import supabase from '../../config/supabaseclient';
+import localClient from '../../config/localDataClient';
 import { CHO3_FACEBOOK_URL } from '../../config/appConfig';
 import pregnancySilhouette from '../../assets/images/pregnancy-silhouette.png';
 import { calculateEDD, calculateTimeRemaining, calculateGestationalAge, getTrimester, isNewbornVaccinationEligible } from '../../utils/pregnancyUtils';
@@ -81,7 +81,7 @@ const MotherDashboard = () => {
 
         const checkWelcome = async () => {
             try {
-                const { data: welcomeData, error: welcomeError } = await supabase.functions.invoke('mother-welcome', {
+                const { data: welcomeData, error: welcomeError } = await localClient.simulations.invoke('mother-welcome', {
                     body: { action: 'claim' },
                 });
                 if (!isMounted) return;
@@ -113,7 +113,7 @@ const MotherDashboard = () => {
                 }
 
                 if (!channel) {
-                    channel = supabase.channel(`mother-dashboard-${authUser.id}`)
+                    channel = localClient.channel(`mother-dashboard-${authUser.id}`)
                         .on('postgres_changes', {
                             event: '*', schema: 'public', table: 'pregnancy_info',
                             filter: `patient_id=eq.${authUser.id}`
@@ -350,7 +350,7 @@ const MotherDashboard = () => {
             isMounted = false;
             window.clearTimeout(refreshTimer);
             dashboardRequestId.current += 1;
-            if (channel) supabase.removeChannel(channel);
+            if (channel) localClient.removeChannel(channel);
         };
     }, []);
 

@@ -1,9 +1,9 @@
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import { formatMotherId, getFirstFourDigits } from '../utils/displayIds';
 
 export default class DeliveryService {
     constructor() {
-        this.supabase = supabase;
+        this.localClient = localClient;
     }
 
     /**
@@ -11,7 +11,7 @@ export default class DeliveryService {
      */
     async getUpcomingDeliveries() {
         try {
-            const { data, error } = await this.supabase
+            const { data, error } = await this.localClient
                 .from('pregnancy_info')
                 .select(`
                     id, 
@@ -45,7 +45,7 @@ export default class DeliveryService {
      */
     async getDeliveryStats() {
         try {
-            const { data: babies, error } = await this.supabase
+            const { data: babies, error } = await this.localClient
                 .from('newborns')
                 .select('delivery_type, complications, condition, patient_id');
 
@@ -60,7 +60,7 @@ export default class DeliveryService {
             const motherIds = [...new Set(babies.map(b => b.patient_id))];
             let highRiskCount = 0;
             if (motherIds.length > 0) {
-                const { data: highRiskMothers } = await this.supabase
+                const { data: highRiskMothers } = await this.localClient
                     .from('pregnancy_info')
                     .select('patient_id')
                     .eq('risk_level', 'High Risk')
@@ -96,7 +96,7 @@ export default class DeliveryService {
             const isIdSearch = /^mom/i.test(term) || /^\d+$/.test(term.replace(/\s+/g, ''));
             const digitsOnly = term.replace(/[^0-9]/g, '');
 
-            const { data, error } = await this.supabase
+            const { data, error } = await this.localClient
                 .from('patient_basic_info')
                 .select(`
                     id, 
@@ -113,7 +113,7 @@ export default class DeliveryService {
 
             let matched = data || [];
             if (isIdSearch) {
-                const { data: recent } = await this.supabase
+                const { data: recent } = await this.localClient
                     .from('patient_basic_info')
                     .select(`
                         id, 
@@ -163,9 +163,9 @@ export default class DeliveryService {
      */
     async addDeliveryOutcome(formData) {
         try {
-            const { data: authData, error: authError } = await this.supabase.auth.getUser();
+            const { data: authData, error: authError } = await this.localClient.auth.getUser();
             if (authError) throw authError;
-            const { data: attendingProfile, error: attendingProfileError } = await this.supabase
+            const { data: attendingProfile, error: attendingProfileError } = await this.localClient
                 .from('staff_profiles')
                 .select('station_ass')
                 .eq('id', authData.user?.id || '')
@@ -173,7 +173,7 @@ export default class DeliveryService {
             if (attendingProfileError) throw attendingProfileError;
             if (!attendingProfile?.station_ass) throw new Error('The attending staff member must have an assigned station to record a delivery.');
 
-            const { data: delivery, error } = await this.supabase
+            const { data: delivery, error } = await this.localClient
                 .from('deliveries')
                 .insert({
                     mother_id: formData.patientId,
@@ -193,7 +193,7 @@ export default class DeliveryService {
 
             if (error) throw error;
 
-            const { error: newbornError } = await this.supabase.from('newborns').insert({
+            const { error: newbornError } = await this.localClient.from('newborns').insert({
                 delivery_id: delivery.id,
                 mother_id: formData.patientId,
                 baby_name: formData.babyName || null,
@@ -207,7 +207,7 @@ export default class DeliveryService {
             });
             if (newbornError) throw newbornError;
 
-            const { data: postpartumEmail, error: postpartumEmailError } = await this.supabase.functions.invoke(
+            const { data: postpartumEmail, error: postpartumEmailError } = await this.localClient.simulations.invoke(
                 'postpartum-delivery-email',
                 { body: { delivery_id: delivery.id } }
             );
@@ -219,7 +219,7 @@ export default class DeliveryService {
             }
 
             // Optionally update mother's status to 'Postpartum'
-            await this.supabase
+            await this.localClient
                 .from('pregnancy_info')
                 .update({ pregn_postp: 'Postpartum' })
                 .eq('patient_id', formData.patientId);

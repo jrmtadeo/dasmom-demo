@@ -6,7 +6,7 @@ import {
     BarChart3, AlertCircle, Download, HeartPulse, Syringe, XCircle, ClipboardCheck, Award,
     Clock, Sparkles, ShieldAlert, FileText
 } from 'lucide-react';
-import supabase from '../../config/supabaseclient';
+import localClient from '../../config/localDataClient';
 import PatientService from '../../services/patientservice';
 import '../../styles/pages/Analytics.css';
 import ExportModal from '../../components/ExportModal';
@@ -162,7 +162,7 @@ const Analytics = () => {
     const [showExportModal, setShowExportModal] = useState(false);
     const [showTemplateBuilder, setShowTemplateBuilder] = useState(false);
 
-    // ── Load live Supabase records ──
+    // ── Load live localClient records ──
     useEffect(() => {
         let isMounted = true;
         let refreshTimer = null;
@@ -232,26 +232,26 @@ const Analytics = () => {
         const fetchTableData = (table) => {
             switch (table) {
                 case 'patient_basic_info':
-                    return supabase.from(table).select('id, first_name, last_name, station_ass, stations:station_ass(station_name), date_of_birth, created_at');
+                    return localClient.from(table).select('id, first_name, last_name, station_ass, stations:station_ass(station_name), date_of_birth, created_at');
                 case 'pregnancy_info':
-                    return supabase.from(table).select('patient_id, pregn_postp, pregnancy_type, lmd, edd, gravida, para, miscarriage_info, created_at');
+                    return localClient.from(table).select('patient_id, pregn_postp, pregnancy_type, lmd, edd, gravida, para, miscarriage_info, created_at');
                 case 'prenatal_visits':
                     return withinDateRange(
-                        supabase.from(table).select('id, patient_id, visit_date, status, risk_factors, bp_systolic, bp_diastolic, temp_c, pulse_bpm, resp_rate_cpm, fhr_bpm, next_appt_date, next_appt_type'),
+                        localClient.from(table).select('id, patient_id, visit_date, status, risk_factors, bp_systolic, bp_diastolic, temp_c, pulse_bpm, resp_rate_cpm, fhr_bpm, next_appt_date, next_appt_type'),
                         'visit_date'
                     );
                 case 'postpartum_visits':
                     return postpartumDateBounds
-                        ? supabase.from(table)
+                        ? localClient.from(table)
                             .select('id, patient_id, scheduled_date, status, attended_date')
                             .gte('scheduled_date', postpartumDateBounds.startDate)
                             .lt('scheduled_date', postpartumDateBounds.endDateExclusive)
-                        : supabase.from(table).select('id, patient_id, scheduled_date, status, attended_date');
+                        : localClient.from(table).select('id, patient_id, scheduled_date, status, attended_date');
                 case 'deliveries':
-                    return supabase.from(table).select('id, mother_id, station_ass, stations:station_ass(station_name), delivery_date, delivery_type, complications, risk_level');
+                    return localClient.from(table).select('id, mother_id, station_ass, stations:station_ass(station_name), delivery_date, delivery_type, complications, risk_level');
                 case 'vaccinations':
                     {
-                        let query = supabase.from(table).select('id, patient_id, newborn_id, status, dose_number, scheduled_vaccination, vaccinated_date, created_at');
+                        let query = localClient.from(table).select('id, patient_id, newborn_id, status, dose_number, scheduled_vaccination, vaccinated_date, created_at');
                         if (dateBounds) {
                             const { startDate, endDateExclusive } = dateBounds;
                             query = query.or([
@@ -263,9 +263,9 @@ const Analytics = () => {
                         return query;
                     }
                 case 'newborns':
-                    return supabase.from(table).select('id, mother_id, delivery_id');
+                    return localClient.from(table).select('id, mother_id, delivery_id');
                 case 'stations':
-                    return supabase.from(table).select('id, station_name').order('station_name');
+                    return localClient.from(table).select('id, station_name').order('station_name');
                 default:
                     throw new Error(`Unsupported analytics table: ${table}`);
             }
@@ -308,7 +308,7 @@ const Analytics = () => {
                     void fetchAgeReport();
                 }
             } catch (error) {
-                console.error('Error fetching Supabase data in Analytics:', error);
+                console.error('Error fetching localClient data in Analytics:', error);
                 if (isMounted) {
                     setFetchError(error);
                 }
@@ -354,7 +354,7 @@ const Analytics = () => {
 
     useEffect(() => {
         const realtimeTables = ['patient_basic_info', 'pregnancy_info', 'prenatal_visits', 'postpartum_visits', 'deliveries', 'vaccinations', 'newborns', 'stations'];
-        const channel = supabase.channel('analytics-live-data');
+        const channel = localClient.channel('analytics-live-data');
         realtimeTables.forEach(table => {
             channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
                 realtimeRefreshHandlerRef.current?.(table);
@@ -362,19 +362,19 @@ const Analytics = () => {
         });
         channel.subscribe((status, error) => {
             if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-                console.error(`Analytics Supabase Realtime subscription failed: ${status}`, error || '');
+                console.error(`Analytics localClient Realtime subscription failed: ${status}`, error || '');
             }
         });
 
         return () => {
-            supabase.removeChannel(channel);
+            localClient.removeChannel(channel);
         };
     }, []);
 
     // ── Dynamic Aggregator Logic ──
-    // Processes Supabase DB data depending on active filters
+    // Processes localClient DB data depending on active filters
     const dashboardMetrics = useMemo(() => {
-        // 1. Compile Live Data from Supabase
+        // 1. Compile Live Data from localClient
         const stationNames = [...new Set([...(dbData.stations || []).map(station => station.station_name), 'Unassigned'])];
         const liveAgg = Object.fromEntries(stationNames.map(station => [station, createStationMetrics(true)]));
 
@@ -1278,7 +1278,7 @@ const Analytics = () => {
 
     // ── Export Sheet Handler ──
     const handleExport = async (exportConfig) => {
-        await assertReportPermission(supabase, TEMPLATE_PERMISSION_KEYS.exportAnalytics);
+        await assertReportPermission(localClient, TEMPLATE_PERMISSION_KEYS.exportAnalytics);
         const { format, dateRange, reportPeriodText } = exportConfig;
         const reportSettings = exportConfig.reportSettings || {};
         const data = getExportDataForDateRange(dateRange);
@@ -1463,7 +1463,7 @@ const Analytics = () => {
         };
     }, [dashboardMetrics]);
 
-    // ── Delivery Mode Trend Engine (Supabase Live Records) ──
+    // ── Delivery Mode Trend Engine (localClient Live Records) ──
     const deliveryTrendsData = useMemo(() => {
         const now = new Date();
         const refDate = new Date(now);

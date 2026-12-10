@@ -6,7 +6,7 @@ import {
 import '../../styles/pages/PregnancyDeliveryInfo.css';
 import AuthService from '../../services/authservice';
 import PatientService from '../../services/patientservice';
-import supabase from '../../config/supabaseclient';
+import localClient from '../../config/localDataClient';
 import deliverySilhouette from '../../assets/images/pregnancy-silhouette.png';
 import { useLanguage } from '../../context/LanguageContext';
 import { isNewbornVaccinationEligible } from '../../utils/pregnancyUtils';
@@ -28,7 +28,7 @@ const PregnancyDeliveryInfo = () => {
                 const user = await new AuthService().getAuthUser();
                 if (!user?.id) return;
                 if (!channel) {
-                    channel = supabase.channel(`mother-pregnancy-history-${user.id}`)
+                    channel = localClient.channel(`mother-pregnancy-history-${user.id}`)
                         .on('postgres_changes', {
                             event: '*', schema: 'public', table: 'pregnancy_info',
                             filter: `patient_id=eq.${user.id}`
@@ -58,7 +58,7 @@ const PregnancyDeliveryInfo = () => {
         loadRef.current = loadRecords;
         loadRecords();
         return () => {
-            if (channel) supabase.removeChannel(channel);
+            if (channel) localClient.removeChannel(channel);
         };
     }, []);
 

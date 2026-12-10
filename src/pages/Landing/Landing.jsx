@@ -30,7 +30,7 @@ import {
   Stethoscope,
 } from "lucide-react";
 import "../../styles/pages/Landing.css";
-import supabase from "../../config/supabaseclient";
+import localClient from "../../config/localDataClient";
 
 const Landing = () => {
   const navigate = useNavigate();
@@ -52,7 +52,7 @@ const Landing = () => {
 
     const fetchStats = async () => {
       try {
-        const { data, error } = await supabase.rpc("get_public_landing_stats");
+        const { data, error } = await localClient.rpc("get_public_landing_stats");
         if (error) throw error;
 
         const stats = {

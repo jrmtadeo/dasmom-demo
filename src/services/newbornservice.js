@@ -1,8 +1,8 @@
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 
 export default class NewbornService {
     constructor() {
-        this.supabase = supabase;
+        this.localClient = localClient;
     }
 
     /**
@@ -12,19 +12,19 @@ export default class NewbornService {
     async getNewbornStats() {
         try {
             // 1. Total newborns (all records)
-            const { count: totalNewborns } = await this.supabase
+            const { count: totalNewborns } = await this.localClient
                 .from('newborns')
                 .select('*', { count: 'exact', head: true });
 
             // 2. Low birth weight (< 2.5 kg)
-            const { count: lowBirthWeight } = await this.supabase
+            const { count: lowBirthWeight } = await this.localClient
                 .from('newborns')
                 .select('*', { count: 'exact', head: true })
                 .lt('birth_weight', 2.5);
 
             // 3. High-risk newborns: babies whose condition is NICU/Special Care,
             //    OR whose mother has a 'High Risk' pregnancy record
-            const { data: allBabies } = await this.supabase
+            const { data: allBabies } = await this.localClient
                 .from('newborns')
                 .select('id, patient_id, condition');
 
@@ -39,7 +39,7 @@ export default class NewbornService {
                 // Also count babies whose mother is high-risk
                 const motherIds = [...new Set(allBabies.map(b => b.patient_id).filter(Boolean))];
                 if (motherIds.length > 0) {
-                    let query = this.supabase
+                    let query = this.localClient
                         .from('pregnancy_info')
                         .select('patient_id')
                         .eq('risk_level', 'High Risk');
@@ -71,7 +71,7 @@ export default class NewbornService {
                 
                 // Count mothers of newborns who have NO vaccine records at all
                 if (babyMotherIds.length > 0) {
-                    let query = this.supabase
+                    let query = this.localClient
                         .from('vaccine_records')
                         .select('patient_id');
                     
@@ -96,7 +96,7 @@ export default class NewbornService {
 
             // 5. Missed follow-ups: newborns whose postpartum_scheduled date is in the past
             const todayStr = new Date().toISOString().split('T')[0];
-            const { count: missedFollowups } = await this.supabase
+            const { count: missedFollowups } = await this.localClient
                 .from('newborns')
                 .select('*', { count: 'exact', head: true })
                 .lt('postpartum_scheduled', todayStr)
@@ -126,7 +126,7 @@ export default class NewbornService {
      */
     async getAllNewborns() {
         try {
-            const { data: babies, error: babyError } = await this.supabase
+            const { data: babies, error: babyError } = await this.localClient
                 .from('newborns')
                 .select(`
                     id,
@@ -257,7 +257,7 @@ export default class NewbornService {
      */
     async getQuickStats() {
         try {
-            const { data: babies } = await this.supabase
+            const { data: babies } = await this.localClient
                 .from('newborns')
                 .select('gender, delivery_type, birth_weight, condition');
 
@@ -284,7 +284,7 @@ export default class NewbornService {
      */
     async getNewbornAlerts() {
         try {
-            const { data: babies } = await this.supabase
+            const { data: babies } = await this.localClient
                 .from('newborns')
                 .select('id, baby_name, patient_id, condition, birth_weight, complications, birth_date')
                 .order('birth_date', { ascending: false });
@@ -328,7 +328,7 @@ export default class NewbornService {
      * Subscribe to real-time changes on the newborns table
      */
     subscribeToNewbornChanges(callback) {
-        return this.supabase
+        return this.localClient
             .channel('newborn-tracking-changes')
             .on(
                 'postgres_changes',

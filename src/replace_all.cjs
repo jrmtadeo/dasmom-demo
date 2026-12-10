@@ -31,11 +31,6 @@ for (const file of files) {
     if (fs.existsSync(file)) {
         let text = fs.readFileSync(file, 'utf8');
         
-        // Don't replace if it's explicitly querying Supabase or it's a specific logic string,
-        // Actually, since these are mostly JSX UI files, replacing 'barangay' with 'station'
-        // might replace state variables like `b.barangay`. We WANT that, as long as we map
-        // it from the service correctly!
-        
         text = text.replace(/Barangays/g, 'Stations');
         text = text.replace(/barangays/g, 'stations');
         text = text.replace(/Barangay/g, 'Station');

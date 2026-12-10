@@ -1,39 +1,22 @@
-# React + Vite
+# DasMom+ demo
 
-## Account email and Google sign-in
+## Run locally
 
-The `create-mother`, `create-staff`, and dedicated `password-reset` Edge Functions share the Brevo sender configured by these Supabase secrets:
+Install dependencies with `npm ci`, then run `npm run start`. The app is a local-only simulation: it does not connect to a backend, send email, use Google sign-in, or load live patient data.
 
-- `BREVO_API_KEY`
-- `BREVO_SENDER_EMAIL`
-- `BREVO_SENDER_NAME` (optional)
-- `DASMOM_APP_URL` (optional, defaults to `https://dasmom.vercel.app/`)
+### Demo accounts
 
-Deploy the functions after setting those secrets, including `google-account-check` and `password-reset`. Password reset links always target `https://dasmom.vercel.app/reset-password`. In Supabase Authentication, enable the Google provider with the Google OAuth client ID and secret, and add the deployed DasMom URL plus the Supabase callback URL to the Google OAuth client's authorized redirect URIs. The login UI checks the entered email against an existing DasMom account before starting OAuth; Google must return that same email. Supabase identity linking must remain enabled so the Google identity is attached to the existing Auth user rather than creating a second application account.
+| Role | Username | Password |
+| --- | --- | --- |
+| Admin | `admin@dasmom.demo` | `Demo123!` |
+| CHO Personnel | `cho.personnel@dasmom.demo` | `Demo123!` |
+| Station Staff | `staff@dasmom.demo` | `Demo123!` |
+| Mother | `mother@dasmom.demo` | `Demo123!` |
 
-Mother welcome emails and the patient registration screen link to the Android installer at the public `dasmom-apk/app-release.apk` object in Supabase Storage. Keep this bucket public and replace that object when publishing a new APK.
+The staff login screen lists Admin, CHO Personnel, and Station Staff credentials with one-click autofill. The mother login screen displays and autofills the Mother account.
 
-The mother chatbot loads postpartum appointments from `postpartum_visits`; delivery records remain in `deliveries`. These are separate tables in the current schema.
+Patient records, visits, inventory, report templates, and supported edits use fictional sample data saved in this browser's local storage. Clearing this site's local storage restores the starter sample data. Reset-password, email, and AI responses are simulated; Google sign-in is unavailable.
 
-## Postpartum visit schedule
+There is no Supabase connection, database, edge-function backend, or row-level security (RLS) in this demo. Role and permission behavior is simulated in the browser and is not a security boundary; do not use real or sensitive data.
 
-The `postpartum_visits` migration enables RLS and creates four visits for every new delivery: 24 hours, 3 days, 7 days, and 6 weeks after birth. Run the migration before deploying `postpartum-delivery-email`. That Edge Function uses the existing Brevo secrets to send the mother her congratulations and schedule; the delivery workflow reports a mail failure without discarding the recorded delivery or its visits.
-
-## Visit rescheduling notifications
-
-Apply `20261012145000_visit_rescheduling_metadata.sql` before deploying the frontend and `visit-reschedule-email`. The migration adds dedicated rescheduling metadata to prenatal visits, postpartum visits, and maternal/newborn vaccination records; existing clinical and general notes are left unchanged. The notification function uses the existing `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and optional `BREVO_SENDER_NAME` secrets configured for the other email functions. Rescheduling changes only the selected visit's scheduled date and rescheduling metadata; no prenatal rebalance or schedule-shifting function is called.
-
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+This is a UI demonstration only. Do not enter real patient information or use it for clinical decisions.

@@ -1,4 +1,4 @@
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import AuthService from './authservice';
 import InventoryService from './inventoryservice';
 import { isBatchExpired } from '../utils/inventoryUtils';
@@ -6,6 +6,7 @@ import { buildPregnancyHistory, getLatestPregnancyRecord, getPregnancyStatus } f
 import { numberPrenatalVisitsChronologically } from '../utils/prenatalVisitNumbering';
 import { formatMotherId, getFirstFourDigits } from '../utils/displayIds';
 import { getAppointmentMetrics, getReportDateBounds, getVaccinationMetrics, isVaccinationCompleted } from '../utils/reportMetricUtils';
+import { DASMOM_APP_URL } from '../config/appConfig';
 
 const inventoryService = new InventoryService();
 const TIME_SLOTS_8TO4 = [
@@ -24,7 +25,7 @@ const PRENATAL_VISIT_SCHEDULE = [
   { visitNumber: 8, startWeek: 37, endWeek: 40 }
 ];
 const authService = new AuthService();
-const APP_URL = 'https://dasmom.vercel.app/';
+const APP_URL = DASMOM_APP_URL;
 
 const calculateVisitStatus = (visitDate) => {
   const today = new Date();
@@ -60,11 +61,11 @@ const normalizeVaccinationStatus = (vaccination) => {
 
 export default class PatientService {
   constructor() {
-    this.supabase = supabase;
+    this.localClient = localClient;
   }
 
   async sendMotherEmail(action, patientId) {
-    const { data, error } = await this.supabase.functions.invoke('create-mother', {
+    const { data, error } = await this.localClient.simulations.invoke('create-mother', {
       body: { action, patientId, appUrl: APP_URL }
     });
 
@@ -84,14 +85,14 @@ export default class PatientService {
     let stationId = null;
 
     if (!role && currentUser?.id) {
-      const { data: userRow } = await this.supabase
+      const { data: userRow } = await this.localClient
         .from('users')
         .select('usertype')
         .eq('id', currentUser.id)
         .maybeSingle();
 
       if (userRow?.usertype) {
-        const { data: userTypeRow } = await this.supabase
+        const { data: userTypeRow } = await this.localClient
           .from('user_type')
           .select('user_type')
           .eq('id', userRow.usertype)
@@ -103,7 +104,7 @@ export default class PatientService {
     if (role === 'station staff') role = 'staff';
 
     if (currentUser?.id) {
-      const { data } = await this.supabase
+      const { data } = await this.localClient
         .from('staff_profiles')
         .select('station_ass')
         .eq('id', currentUser?.id)
@@ -116,7 +117,7 @@ export default class PatientService {
   }
 
   async getArchivedPatientIds() {
-    const { data, error } = await this.supabase
+    const { data, error } = await this.localClient
       .from('users')
       .select('id, is_archived')
       .eq('is_archived', true);
@@ -135,7 +136,7 @@ export default class PatientService {
   }
 
   async archivePatient(patientId) {
-    const { error } = await this.supabase.rpc('set_patient_account_status', {
+    const { error } = await this.localClient.rpc('set_patient_account_status', {
       p_patient_id: patientId,
       p_is_archived: true,
       p_is_deactivated: null
@@ -146,7 +147,7 @@ export default class PatientService {
   }
 
   async restorePatient(patientId) {
-    const { error } = await this.supabase.rpc('set_patient_account_status', {
+    const { error } = await this.localClient.rpc('set_patient_account_status', {
       p_patient_id: patientId,
       p_is_archived: false,
       p_is_deactivated: null
@@ -197,7 +198,7 @@ export default class PatientService {
     try {
       const allPatients = await this.getAllPatients({ includeArchived: true });
       
-      const { data: deliveries, error: err } = await this.supabase
+      const { data: deliveries, error: err } = await this.localClient
         .from('deliveries')
         .select('mother_id, delivery_date')
         .order('delivery_date', { ascending: false });
@@ -249,18 +250,18 @@ export default class PatientService {
         deliveriesResult
       ] = await Promise.all([
         includeArchived ? Promise.resolve(new Set()) : this.getArchivedPatientIds(),
-        this.supabase
+        this.localClient
           .from('patient_basic_info')
           .select('id, first_name, last_name, station_ass, municipality, date_of_birth, created_at, emergency_contact, stations:station_ass (station_name)')
           .order('created_at', { ascending: false }),
-        this.supabase
+        this.localClient
           .from('pregnancy_info')
           .select('patient_id, lmd, edd, pregn_postp, pregnancy_type, gravida, para, miscarriage_info, created_at'),
-        this.supabase
+        this.localClient
           .from('prenatal_visits')
           .select('patient_id, assigned_staff, visit_date, next_appt_date, status, risk_factors, calculated_risk, bp_systolic, bp_diastolic, weight_kg, height_cm, temp_c, pulse_bpm, resp_rate_cpm, fhr_bpm')
           .order('visit_date', { ascending: false }),
-        this.supabase
+        this.localClient
           .from('deliveries')
           .select('mother_id, delivery_date')
           .order('delivery_date', { ascending: false })
@@ -719,7 +720,7 @@ export default class PatientService {
 
   async getAllMidwives() {
     // Get all staff members (not specifically filtering by role)
-    const { data, error } = await this.supabase
+    const { data, error } = await this.localClient
       .from('staff_profiles')
       .select(`
         id,
@@ -744,7 +745,7 @@ export default class PatientService {
     const applyStationFilter = baseQuery => baseQuery;
 
     // Search by first_name
-    const firstNameQuery = applyStationFilter(this.supabase
+    const firstNameQuery = applyStationFilter(this.localClient
       .from('patient_basic_info')
       .select('id, first_name, last_name, station_ass, province, blood_type, stations:station_ass (station_name)')
       .ilike('first_name', `%${safeTerm}%`)
@@ -755,7 +756,7 @@ export default class PatientService {
     if (firstNameError) throw firstNameError;
 
     // Search by last_name
-    const lastNameQuery = applyStationFilter(this.supabase
+    const lastNameQuery = applyStationFilter(this.localClient
       .from('patient_basic_info')
       .select('id, first_name, last_name, station_ass, province, blood_type, stations:station_ass (station_name)')
       .ilike('last_name', `%${safeTerm}%`)
@@ -766,7 +767,7 @@ export default class PatientService {
     if (lastNameError) throw lastNameError;
 
     // Search by station label stored via stations relationship
-    const stationQuery = applyStationFilter(this.supabase
+    const stationQuery = applyStationFilter(this.localClient
       .from('patient_basic_info')
       .select('id, first_name, last_name, station_ass, province, blood_type, stations:station_ass (station_name)')
       .ilike('stations.station_name', `%${safeTerm}%`)
@@ -781,7 +782,7 @@ export default class PatientService {
     const digitsOnly = term.replace(/[^0-9]/g, '');
 
     if (isIdSearch) {
-      const { data: recentPatients, error: idError } = await applyStationFilter(this.supabase
+      const { data: recentPatients, error: idError } = await applyStationFilter(this.localClient
         .from('patient_basic_info')
         .select('id, first_name, last_name, station_ass, province, blood_type, stations:station_ass (station_name)')
         .order('created_at', { ascending: false })
@@ -822,7 +823,7 @@ export default class PatientService {
 
     const stationNamesById = {};
     if (stationFallbackIds.length > 0) {
-      const { data: stationRows, error: stationError } = await this.supabase
+      const { data: stationRows, error: stationError } = await this.localClient
         .from('stations')
         .select('id, station_name')
         .in('id', stationFallbackIds);
@@ -898,7 +899,7 @@ export default class PatientService {
   async checkScheduleOverlap(visitDate, patientId = null, maxPerDay = 35) {
     if (!visitDate) return false;
 
-    let query = this.supabase
+    let query = this.localClient
       .from('prenatal_visits')
       .select('id', { count: 'exact', head: true })
       .eq('visit_date', visitDate);
@@ -919,7 +920,7 @@ export default class PatientService {
       .sort((left, right) => Number(right.visit_number) - Number(left.visit_number));
 
     for (const visit of visitsToShift) {
-      const { error } = await this.supabase
+      const { error } = await this.localClient
         .from('prenatal_visits')
         .update({ visit_number: Number(visit.visit_number) + 1 })
         .eq('id', visit.id)
@@ -930,7 +931,7 @@ export default class PatientService {
   }
 
   async resequencePrenatalVisitNumbers(patientId) {
-    const { data: visits, error } = await this.supabase
+    const { data: visits, error } = await this.localClient
       .from('prenatal_visits')
       .select('id, visit_date, visit_number, created_at')
       .eq('patient_id', patientId)
@@ -949,7 +950,7 @@ export default class PatientService {
 
     const temporaryBase = Math.max(...visits.map(visit => Number(visit.visit_number) || 0)) + visits.length + 1;
     for (const [index, visit] of changedVisits.entries()) {
-      const { error: updateError } = await this.supabase
+      const { error: updateError } = await this.localClient
         .from('prenatal_visits')
         .update({ visit_number: temporaryBase + index + 1 })
         .eq('id', visit.id)
@@ -957,7 +958,7 @@ export default class PatientService {
       if (updateError) throw updateError;
     }
     for (const visit of changedVisits) {
-      const { error: updateError } = await this.supabase
+      const { error: updateError } = await this.localClient
         .from('prenatal_visits')
         .update({ visit_number: visit.visit_number })
         .eq('id', visit.id)
@@ -983,7 +984,7 @@ export default class PatientService {
       requestedDates.add(visit.date);
     }
 
-    const { data: existingVisits, error: existingVisitsError } = await this.supabase
+    const { data: existingVisits, error: existingVisitsError } = await this.localClient
       .from('prenatal_visits')
       .select('visit_date')
       .eq('patient_id', patientId)
@@ -994,7 +995,7 @@ export default class PatientService {
     const newSchedule = validSchedule.filter(visit => !existingDates.has(visit.date));
     if (newSchedule.length === 0) return;
 
-    const { data: patientRecord, error: patientError } = await this.supabase
+    const { data: patientRecord, error: patientError } = await this.localClient
       .from('patient_basic_info')
       .select('station_ass')
       .eq('id', patientId)
@@ -1031,7 +1032,7 @@ export default class PatientService {
       };
     });
 
-    const { error } = await this.supabase.from('prenatal_visits').insert(rows);
+    const { error } = await this.localClient.from('prenatal_visits').insert(rows);
     if (error) {
       console.error('Error inserting prenatal schedule:', error);
       throw error;
@@ -1041,7 +1042,7 @@ export default class PatientService {
   }
 
   async resequencePostpartumVisitNumbers(deliveryId) {
-    const { data: visits, error } = await this.supabase
+    const { data: visits, error } = await this.localClient
       .from('postpartum_visits')
       .select('id, scheduled_date, visit_number, created_at, status')
       .eq('delivery_id', deliveryId)
@@ -1066,7 +1067,7 @@ export default class PatientService {
 
     const temporaryBase = Math.max(...visits.map(visit => Number(visit.visit_number) || 0)) + 10000;
     for (const [index, visit] of scheduledTargets.entries()) {
-      const { error: updateError } = await this.supabase
+      const { error: updateError } = await this.localClient
         .from('postpartum_visits')
         .update({ visit_number: temporaryBase + index + 1 })
         .eq('id', visit.id)
@@ -1074,7 +1075,7 @@ export default class PatientService {
       if (updateError) throw updateError;
     }
     for (const visit of scheduledTargets) {
-      const { error: updateError } = await this.supabase
+      const { error: updateError } = await this.localClient
         .from('postpartum_visits')
         .update({ visit_number: visit.targetNumber })
         .eq('id', visit.id)
@@ -1084,7 +1085,7 @@ export default class PatientService {
   }
 
   async sendScheduledVisitNotification(visitType, visitId) {
-    const { data, error } = await this.supabase.functions.invoke('visit-scheduled-email', {
+    const { data, error } = await this.localClient.simulations.invoke('visit-scheduled-email', {
       body: { visit_type: visitType, visit_id: visitId }
     });
     if (error) throw error;
@@ -1105,7 +1106,7 @@ export default class PatientService {
         ? new Date(attendedDate).toISOString().split('T')[0]
         : new Date().toISOString().split('T')[0];
 
-      let futureVisitsQuery = this.supabase
+      let futureVisitsQuery = this.localClient
         .from('prenatal_visits')
         .select('id, visit_number, visit_date')
         .eq('patient_id', patientId)
@@ -1192,7 +1193,7 @@ export default class PatientService {
           futureVisitIds: futureVisits.map(visit => visit.id)
         };
       }
-      const { error: rebalanceError } = await this.supabase.rpc('rebalance_prenatal_visits', {
+      const { error: rebalanceError } = await this.localClient.rpc('rebalance_prenatal_visits', {
         p_current_visit_id: currentVisitId,
         p_schedule: updates,
         p_future_visit_ids: futureVisits.map(visit => visit.id)
@@ -1211,7 +1212,7 @@ export default class PatientService {
   try {
     const archivedPatientIds = includeArchived ? new Set() : await this.getArchivedPatientIds();
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.localClient
       .from('prenatal_visits')
       .select(`
         id, 
@@ -1251,10 +1252,10 @@ export default class PatientService {
     const stationIds = [...new Set((data || []).flatMap(visit => [visit.assigned_station, visit.station_ass]).filter(Boolean))];
     const [{ data: profiles }, { data: stations }] = await Promise.all([
       staffIds.length
-        ? this.supabase.from('staff_profiles').select('id, full_name').in('id', staffIds)
+        ? this.localClient.from('staff_profiles').select('id, full_name').in('id', staffIds)
         : Promise.resolve({ data: [] }),
       stationIds.length
-        ? this.supabase.from('stations').select('id, station_name').in('id', stationIds)
+        ? this.localClient.from('stations').select('id, station_name').in('id', stationIds)
         : Promise.resolve({ data: [] })
     ]);
     const staffNameById = Object.fromEntries((profiles || []).map(profile => [profile.id, profile.full_name]));
@@ -1312,7 +1313,7 @@ export default class PatientService {
     const { includeArchived = false } = options;
     const archivedPatientIds = includeArchived ? new Set() : await this.getArchivedPatientIds();
 
-    let query = this.supabase
+    let query = this.localClient
       .from('prenatal_visits')
       .select(`
         id, visit_date, next_appt_date, next_appt_type, patient_id, status, patient_basic_info!inner(first_name, last_name)
@@ -1371,7 +1372,7 @@ export default class PatientService {
       payload.attended_date = null;
     }
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.localClient
       .from('prenatal_visits')
       .update(payload)
       .eq('id', visitId)
@@ -1398,7 +1399,7 @@ export default class PatientService {
 
     if (!assignedStaffId) return null;
 
-    const { data: staffProfile, error } = await this.supabase
+    const { data: staffProfile, error } = await this.localClient
       .from('staff_profiles')
       .select('id, station_ass')
       .eq('id', assignedStaffId)
@@ -1415,7 +1416,7 @@ export default class PatientService {
   }
 
   async addPatient(patientData) {
-    const { data: sessionData } = await this.supabase.auth.getSession();
+    const { data: sessionData } = await this.localClient.auth.getSession();
     const staffSessionUser = sessionData?.session?.user;
     const createdBy = staffSessionUser?.id || null;
     if (!createdBy) throw new Error("No logged-in user");
@@ -1430,7 +1431,7 @@ export default class PatientService {
 
     let ownStationId = null;
     if (enforceCurrentStation) {
-      const { data: currentStaffProfile } = await this.supabase
+      const { data: currentStaffProfile } = await this.localClient
         .from('staff_profiles')
         .select('station_ass')
         .eq('id', currentUser.id)
@@ -1463,7 +1464,7 @@ export default class PatientService {
       stationId
     });
 
-    const { data: activeSession, error: activeSessionError } = await this.supabase.auth.getSession();
+    const { data: activeSession, error: activeSessionError } = await this.localClient.auth.getSession();
     const activeStaffId = activeSession?.session?.user?.id;
     if (activeSessionError || activeStaffId !== createdBy) {
       throw new Error('Your staff session expired while creating the patient. Please sign in again and retry.');
@@ -1473,7 +1474,7 @@ export default class PatientService {
     // The UI may still shorten this value to 4 digits for display only.
     const patientId = authUser.id;
 
-    const { error: patientInsertError } = await this.supabase.from('patient_basic_info').insert({
+    const { error: patientInsertError } = await this.localClient.from('patient_basic_info').insert({
       id: patientId,
       first_name: patientData.firstName,
       middle_name: patientData.middleName || null,
@@ -1516,7 +1517,7 @@ export default class PatientService {
         gravida: parseInt(patientData.gravida) || 1,
         para: parseInt(patientData.para) || 0
       };
-      const { error: pregnancyError } = await this.supabase.from('pregnancy_info').insert(pregnancyPayload);
+      const { error: pregnancyError } = await this.localClient.from('pregnancy_info').insert(pregnancyPayload);
       if (pregnancyError) {
         console.error('Error inserting pregnancy_info:', pregnancyError);
         if (patientData.pregnancyStatus === 'Postpartum') throw pregnancyError;
@@ -1669,7 +1670,7 @@ export default class PatientService {
         created_by: createdBy
       };
 
-      const { error: firstVisitError } = await this.supabase.from('prenatal_visits').insert(firstVisitRecord);
+      const { error: firstVisitError } = await this.localClient.from('prenatal_visits').insert(firstVisitRecord);
       if (firstVisitError) {
         console.error('Error inserting first prenatal visit record:', firstVisitError);
         throw firstVisitError;
@@ -1700,7 +1701,7 @@ export default class PatientService {
   }
 
 async getSlotCount(dateStr, timeSlot) {
-  const { count } = await this.supabase
+  const { count } = await this.localClient
     .from('prenatal_visits')
     .select('*', { count: 'exact', head: true })
     .eq('visit_date', dateStr)
@@ -1731,15 +1732,15 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
         : providedArchivedPatientIds
           ? Promise.resolve(providedArchivedPatientIds)
           : this.getArchivedPatientIds(),
-      this.supabase
+      this.localClient
         .from('deliveries')
         .select('mother_id, delivery_date')
         .order('delivery_date', { ascending: false }),
-      this.supabase
+      this.localClient
         .from('pregnancy_info')
         .select('patient_id, pregn_postp, pregnancy_type, gravida, lmd, created_at')
         .order('created_at', { ascending: false }),
-      this.supabase
+      this.localClient
         .from('prenatal_visits')
         .select(`
           patient_id,
@@ -1985,7 +1986,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
 }
 
   async getLatestPrenatalVisit(patientId) {
-  const { data, error } = await this.supabase
+  const { data, error } = await this.localClient
     .from('prenatal_visits')
     .select(`*
     `)
@@ -2000,7 +2001,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
 
 
   subscribeToHighRiskChanges(callback) {
-    return this.supabase
+    return this.localClient
       .channel('high-risk-changes')
       .on(
         'postgres_changes',
@@ -2061,7 +2062,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
 
   async findPatientByName(patientName) {
     try {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('patient_basic_info')
         .select('id')
         .ilike('first_name', `%${patientName.split(' ')[0]}%`)
@@ -2077,7 +2078,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
 
   async getPatientsByIds(patientIds) {
     try {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('patient_basic_info')
         .select('id, first_name, last_name, date_of_birth, station_ass')
         .in('id', patientIds);
@@ -2101,22 +2102,22 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
       deliveriesResult,
       newbornsResult
     ] = await Promise.all([
-      this.supabase
+      this.localClient
         .from('patient_basic_info')
         .select('*, stations:station_ass (station_name)')
         .eq('id', patientId)
         .maybeSingle(),
-      this.supabase
+      this.localClient
         .from('users')
         .select('is_archived, is_deactivated, email_address')
         .eq('id', patientId)
         .maybeSingle(),
-      this.supabase
+      this.localClient
         .from('pregnancy_info')
         .select('*')
         .eq('patient_id', patientId)
         .order('created_at', { ascending: false }),
-      this.supabase
+      this.localClient
         .from('prenatal_visits')
         .select(`
           *,
@@ -2131,7 +2132,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
         `)
         .eq('patient_id', patientId)
         .order('visit_date', { ascending: false }),
-      this.supabase
+      this.localClient
         .from('supplements')
         .select(`
           *,
@@ -2142,7 +2143,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
         `)
         .eq('patient_id', patientId)
         .order('created_at', { ascending: false }),
-      this.supabase
+      this.localClient
         .from('vaccinations')
         .select(`
           id, patient_id, vaccine_inventory_id, dose_number, scheduled_vaccination,
@@ -2155,7 +2156,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
         `)
         .eq('patient_id', patientId)
         .order('scheduled_vaccination', { ascending: true, nullsFirst: false }),
-      this.supabase
+      this.localClient
         .from('deliveries')
         .select(`
           *,
@@ -2168,7 +2169,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
         `)
         .eq('mother_id', patientId)
         .order('delivery_date', { ascending: false }),
-      this.supabase
+      this.localClient
         .from('newborns')
         .select(`
           *,
@@ -2215,9 +2216,9 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
     const [emailResult, postpartumVisitsResult] = await Promise.all([
       userData?.email_address
         ? Promise.resolve(null)
-        : this.supabase.rpc('get_patient_email', { p_patient_id: patientId }),
+        : this.localClient.rpc('get_patient_email', { p_patient_id: patientId }),
       deliveryIds.length
-        ? this.supabase
+        ? this.localClient
           .from('postpartum_visits')
           .select(`
             id, delivery_id, patient_id, visit_number, visit_type, scheduled_date, scheduled_at,
@@ -2310,13 +2311,13 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
     const missingStaffIds = assignedStaffIds.filter(id => !assignedStaffById[id]);
     const [staffResult, stationsResult] = await Promise.all([
       missingStaffIds.length
-        ? this.supabase
+        ? this.localClient
           .from('staff_profiles')
           .select('id, full_name, station_ass, stations:station_ass (station_name)')
           .in('id', missingStaffIds)
         : Promise.resolve({ data: [], error: null }),
       stationIds.length
-        ? this.supabase.from('stations').select('id, station_name').in('id', stationIds)
+        ? this.localClient.from('stations').select('id, station_name').in('id', stationIds)
         : Promise.resolve({ data: [], error: null })
     ]);
 
@@ -2328,7 +2329,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
     const stillMissingStaffIds = assignedStaffIds.filter(id => !assignedStaffById[id]);
     if (stillMissingStaffIds.length > 0) {
       try {
-        const { data: rpcStaff, error: rpcError } = await this.supabase
+        const { data: rpcStaff, error: rpcError } = await this.localClient
           .rpc('get_assigned_staff_names', { p_staff_ids: stillMissingStaffIds });
 
         if (!rpcError && rpcStaff?.length) {
@@ -2600,7 +2601,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
         : null;
       if (updateData.station && !stationId) throw new Error('Select a valid station.');
 
-      const { data: currentPatient, error: currentPatientError } = await this.supabase
+      const { data: currentPatient, error: currentPatientError } = await this.localClient
         .from('patient_basic_info')
         .select('station_ass, first_name, last_name, date_of_birth, civil_status, blood_type, philhealthnumber, contact_no, house_no, municipality, emergency_contact')
         .eq('id', patientId)
@@ -2687,7 +2688,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
       let profileUpdateSkipped = false;
 
       if (profileChanged) {
-        const { data: updatedPatient, error } = await this.supabase
+        const { data: updatedPatient, error } = await this.localClient
           .from('patient_basic_info')
           .update(profilePayload)
           .eq('id', patientId)
@@ -2703,7 +2704,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
       }
 
       if (stationChanged) {
-        const { error: stationError } = await this.supabase.rpc('set_patient_station', {
+        const { error: stationError } = await this.localClient.rpc('set_patient_station', {
           p_patient_id: patientId,
           p_station_id: stationId
         });
@@ -2735,7 +2736,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
       const resolvedCreatedBy = createdBy || (await this.getCurrentUserId());
       const currentUser = await authService.getAuthUser();
       const currentUserRole = String(currentUser?.role || '').toLowerCase().replace(/_/g, ' ').trim();
-      const { data: patientProfile, error: patientProfileError } = await this.supabase
+      const { data: patientProfile, error: patientProfileError } = await this.localClient
         .from('patient_basic_info')
         .select('station_ass')
         .eq('id', patientId)
@@ -2755,7 +2756,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
           })
         : null;
 
-      const { data: latestPregnancy, error: latestErr } = await this.supabase
+      const { data: latestPregnancy, error: latestErr } = await this.localClient
         .from('pregnancy_info')
         .select('*')
         .eq('patient_id', patientId)
@@ -2776,7 +2777,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
         ? parsedPara
         : (latestPregnancy?.para ? Number(latestPregnancy.para) : 0);
 
-      const { data: pregnancyRow, error: pregnancyError } = await this.supabase
+      const { data: pregnancyRow, error: pregnancyError } = await this.localClient
         .from('pregnancy_info')
         .insert({
           patient_id: patientId,
@@ -2839,7 +2840,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
         created_by: resolvedCreatedBy
       };
 
-      const { error: firstVisitError } = await this.supabase.from('prenatal_visits').insert(firstVisitRecord);
+      const { error: firstVisitError } = await this.localClient.from('prenatal_visits').insert(firstVisitRecord);
       if (firstVisitError) throw firstVisitError;
 
       const futureSchedule = this.filterScheduleAfterToday(schedulePreview);
@@ -2870,7 +2871,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
 
   async updatePregnancyStatus(patientId, status) {
     try {
-      const { error } = await this.supabase
+      const { error } = await this.localClient
         .from('pregnancy_info')
         .update({ pregn_postp: status })
         .eq('patient_id', patientId);
@@ -2883,7 +2884,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
   }
 
   async getAvailableStations() {
-    const { data } = await this.supabase
+    const { data } = await this.localClient
       .from('stations')
       .select('station_name')
       .order('station_name', { ascending: true });
@@ -2892,7 +2893,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
   }
 
   async completePrenatalVisit(visitId, payload, actualStationId = null) {
-    const { data, error } = await this.supabase.rpc('complete_prenatal_visit', {
+    const { data, error } = await this.localClient.rpc('complete_prenatal_visit', {
       p_visit_id: visitId,
       p_payload: payload,
       p_actual_station: actualStationId
@@ -2907,7 +2908,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
   async reassignPrenatalVisit(visitId, assignedStaffId) {
     let assignedStationId = null;
     if (assignedStaffId) {
-      const { data: profile, error: profileError } = await this.supabase
+      const { data: profile, error: profileError } = await this.localClient
         .from('staff_profiles')
         .select('station_ass')
         .eq('id', assignedStaffId)
@@ -2916,7 +2917,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
       assignedStationId = profile.station_ass;
     }
 
-    const { data, error } = await this.supabase.rpc('assign_prenatal_visit', {
+    const { data, error } = await this.localClient.rpc('assign_prenatal_visit', {
       p_visit_id: visitId,
       p_assigned_staff: assignedStaffId || null,
       p_assigned_station: assignedStationId
@@ -2927,7 +2928,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
 
   async getAssignableStaffByStationId(stationId) {
     if (!stationId) return [];
-    const { data, error } = await this.supabase.rpc('get_assignable_staff', {
+    const { data, error } = await this.localClient.rpc('get_assignable_staff', {
       p_station_id: stationId
     });
     if (error) throw error;
@@ -2935,7 +2936,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
   }
 
   async assignPatientPrenatalStaff(patientId, assignedStaffId) {
-    const { data, error } = await this.supabase.rpc('assign_patient_prenatal_staff', {
+    const { data, error } = await this.localClient.rpc('assign_patient_prenatal_staff', {
       p_patient_id: patientId,
       p_assigned_staff: assignedStaffId
     });
@@ -2952,7 +2953,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
 
   async getAllStations() {
     try {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('stations')
         .select('station_name')
         .order('station_name', { ascending: true });
@@ -2976,7 +2977,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
     const normalized = String(stationName || '').trim();
     if (!normalized) return null;
 
-    const { data, error } = await this.supabase
+    const { data, error } = await this.localClient
       .from('stations')
       .select('id, station_name');
 
@@ -2997,7 +2998,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
     try {
       const stationId = await this.getStationIdByName(normalized);
       if (!stationId) return [];
-      const { data, error } = await this.supabase.rpc('get_assignable_staff', {
+      const { data, error } = await this.localClient.rpc('get_assignable_staff', {
         p_station_id: stationId
       });
       if (error) throw error;
@@ -3117,7 +3118,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
 
   async getVaccinationRecords() {
     try {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('vaccinations')
         .select(`
           id,
@@ -3143,7 +3144,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
 
   async getSupplementRecords() {
     try {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('supplements')
         .select(`
           id,
@@ -3171,7 +3172,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
 
   async addVaccinationRecord(record) {
     try {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('vaccinations')
         .insert([record])
         .select();
@@ -3186,7 +3187,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
 
   async addSupplementRecord(record) {
     try {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('supplements')
         .insert([record])
         .select();
@@ -3202,7 +3203,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
   async getVaccinationStats() {
     try {
       // Get all vaccination records
-      const { data: vaccRecords, error: vaccError } = await this.supabase
+      const { data: vaccRecords, error: vaccError } = await this.localClient
         .from('vaccinations')
         .select('newborn_id, status, vaccinated_date')
         .not('newborn_id', 'is', null);
@@ -3210,7 +3211,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
       if (vaccError) throw vaccError;
       
       // Get all supplement records
-      const { data: suppRecords, error: suppError } = await this.supabase
+      const { data: suppRecords, error: suppError } = await this.localClient
         .from('supplements')
         .select('patient_id, status, start_date');
       
@@ -3268,7 +3269,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
     console.log('Recording vitals for patient', patientId, 'vitals:', vitals, 'supplements:', supplements);
 
     // Check if visit exists for this date
-    const { data: existingVisit, error: existingVisitError } = await this.supabase
+    const { data: existingVisit, error: existingVisitError } = await this.localClient
       .from('prenatal_visits')
       .select('id, status, visit_number')
       .eq('patient_id', patientId)
@@ -3311,11 +3312,11 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
     } else {
       const assignedStation = patientContext.stationId;
       const actualStation = serviceStation;
-      const { count: visitCount } = await this.supabase
+      const { count: visitCount } = await this.localClient
         .from('prenatal_visits')
         .select('id', { count: 'exact', head: true })
         .eq('patient_id', patientId);
-      const { error: visitError } = await this.supabase.from('prenatal_visits').insert({
+      const { error: visitError } = await this.localClient.from('prenatal_visits').insert({
         ...visitData,
         visit_number: (visitCount || 0) + 1,
         assigned_staff: assignedStaff,
@@ -3353,7 +3354,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
         station_ass: serviceStation,
       };
 
-      const { error: supError } = await this.supabase.from('supplements').insert(supData);
+      const { error: supError } = await this.localClient.from('supplements').insert(supData);
       if (supError) throw supError;
 
       await inventoryService.updateInventoryQuantity('supplement_inventory', sup.id, currentStock - amount);
@@ -3367,7 +3368,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
       const isStationRestricted = role === 'staff';
       if (isStationRestricted && !stationId) return [];
 
-      let patientsQuery = this.supabase
+      let patientsQuery = this.localClient
         .from('patient_basic_info')
         .select('id, first_name, last_name, date_of_birth, station_ass, municipality, stations:station_ass (station_name)');
       if (isStationRestricted) patientsQuery = patientsQuery.eq('station_ass', stationId);
@@ -3377,16 +3378,16 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
       const patientIds = (patients || []).map(patient => patient.id).filter(Boolean);
       if (patientIds.length === 0) return [];
 
-      let deliveriesQuery = this.supabase
+      let deliveriesQuery = this.localClient
         .from('deliveries')
         .select('id, mother_id, station_ass, stations:station_ass (station_name), delivery_date, delivery_type, delivery_mode');
       if (isStationRestricted) deliveriesQuery = deliveriesQuery.in('mother_id', patientIds);
-      let pregnanciesQuery = this.supabase
+      let pregnanciesQuery = this.localClient
         .from('pregnancy_info')
         .select('id, patient_id, pregn_postp, miscarriage_info, created_at')
         .order('created_at', { ascending: false });
       if (isStationRestricted) pregnanciesQuery = pregnanciesQuery.in('patient_id', patientIds);
-      let newbornsQuery = this.supabase
+      let newbornsQuery = this.localClient
         .from('newborns')
         .select('id, mother_id, delivery_id, condition_at_birth');
       if (isStationRestricted) newbornsQuery = newbornsQuery.in('mother_id', patientIds);
@@ -3775,12 +3776,12 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
         ].join(','));
       };
 
-      let stationsQuery = this.supabase
+      let stationsQuery = this.localClient
         .from('stations')
         .select('id, station_name')
         .order('station_name', { ascending: true });
       if (isStationRestricted) stationsQuery = stationsQuery.eq('id', stationId);
-      let patientsQuery = this.supabase
+      let patientsQuery = this.localClient
         .from('patient_basic_info')
         .select('id, station_ass, municipality, date_of_birth, stations:station_ass (station_name)');
       if (isStationRestricted) patientsQuery = patientsQuery.eq('station_ass', stationId);
@@ -3863,19 +3864,19 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
       });
 
       const emptyResult = { data: [], error: null };
-      let pregnancyQuery = this.supabase
+      let pregnancyQuery = this.localClient
         .from('pregnancy_info')
         .select('patient_id, pregn_postp, pregnancy_type, gravida, lmd, edd, created_at')
         .order('created_at', { ascending: false });
       let visitsQuery = withinReportPeriod(
-        this.supabase
+        this.localClient
           .from('prenatal_visits')
           .select('patient_id, visit_date, status, risk_factors, bp_systolic, bp_diastolic, temp_c, pulse_bpm, resp_rate_cpm, fhr_bpm, trimester')
           .order('visit_date', { ascending: false }),
         'visit_date'
       );
       let postpartumVisitsQuery = withinPostpartumReportPeriod(
-        this.supabase
+        this.localClient
           .from('postpartum_visits')
           .select('patient_id, scheduled_date, status')
           .order('scheduled_date', { ascending: false })
@@ -3935,16 +3936,16 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
       const month = now.getMonth();
       const firstDay = new Date(year, month, 1).toISOString().slice(0, 10);
       const lastDay = new Date(year, month + 1, 0).toISOString().slice(0, 10);
-      let deliveriesQuery = this.supabase
+      let deliveriesQuery = this.localClient
         .from('deliveries')
         .select('mother_id, station_ass, stations:station_ass (station_name), delivery_date, delivery_type, complications')
         .gte('delivery_date', firstDay)
         .lte('delivery_date', lastDay);
       if (isStationRestricted) deliveriesQuery = deliveriesQuery.eq('station_ass', stationId);
-      let newbornsQuery = this.supabase
+      let newbornsQuery = this.localClient
         .from('newborns')
         .select('id, mother_id, birth_weight, condition_at_birth, risk_level');
-      let supplementsQuery = this.supabase
+      let supplementsQuery = this.localClient
         .from('supplements')
         .select('patient_id, status');
       if (isStationRestricted && patientIds.length > 0) {
@@ -3967,14 +3968,14 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
       const vaccinationQueries = [];
       if (patientIds.length > 0) {
         vaccinationQueries.push(vaccinationsWithinReportPeriod(
-          this.supabase.from('vaccinations')
+          this.localClient.from('vaccinations')
             .select('id, patient_id, newborn_id, status, vaccinated_date, scheduled_vaccination, created_at')
             .in('patient_id', patientIds)
         ));
       }
       if (newbornIds.length > 0) {
         vaccinationQueries.push(vaccinationsWithinReportPeriod(
-          this.supabase.from('vaccinations')
+          this.localClient.from('vaccinations')
             .select('id, patient_id, newborn_id, status, vaccinated_date, scheduled_vaccination, created_at')
             .in('newborn_id', newbornIds)
         ));
@@ -4160,18 +4161,18 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
 
   async getAnalyticsData() {
     try {
-      const stationsQuery = this.supabase
+      const stationsQuery = this.localClient
         .from('stations')
         .select('station_name')
         .order('station_name', { ascending: true });
-      const patientsQuery = this.supabase
+      const patientsQuery = this.localClient
         .from('patient_basic_info')
         .select('id, first_name, last_name, date_of_birth, municipality, stations:station_ass (station_name)');
-      const pregnanciesQuery = this.supabase
+      const pregnanciesQuery = this.localClient
         .from('pregnancy_info')
         .select('patient_id, pregn_postp, lmd, edd, created_at')
         .order('created_at', { ascending: false });
-      const visitsQuery = this.supabase
+      const visitsQuery = this.localClient
         .from('prenatal_visits')
         .select('patient_id, visit_date, status, calculated_risk, risk_factors, trimester')
         .eq('status', 'Attended')
@@ -4282,7 +4283,7 @@ async getHighRiskPatients({ includeArchived = false, archivedPatientIds: provide
 
   async getNewbornPendingVaccinations() {
     try {
-      const { data, error } = await this.supabase
+      const { data, error } = await this.localClient
         .from('newborns')
         .select(`
           id,

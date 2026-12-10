@@ -10,15 +10,11 @@ The Analytics and Station Reports pages can save and reuse templates built from 
 - Page background/borders and table header/border styling.
 - Custom headings, column order, widths, page orientation, margins, and page numbering.
 - Styled PDF output and data-focused Excel output using the current page filters and data.
-- Private PNG/JPEG logo uploads (up to 2 MB) in Supabase Storage. Logo assets are private and follow the template's report access and editing permissions.
+- PNG/JPEG logo uploads are kept in this browser's local storage with the demo template data.
 
 Text styling applies to the selected document block; this is a Word-like report layout editor, not a full word processor with arbitrary rich-text selection.
 
-## Database setup
-
-The linked Supabase project has `supabase/migrations/20261027170000_report_templates.sql`, `supabase/migrations/20261027180000_report_template_assets.sql`, and `supabase/migrations/20261027190000_report_template_admin_access.sql` applied, with each new migration version recorded. The latest migration explicitly gives the database-backed `admin` role full access to report templates and their logos. Other roles continue to follow the role permissions configured in System Settings. These migrations do not deploy frontend code; no frontend code has been pushed or deployed.
-
-The remote migration history still contains three earlier versions absent from this local checkout. Those versions were left untouched. The normal `supabase db push` flow may therefore require migration-history reconciliation; do not mark the missing versions as reverted or otherwise reconcile them without recovering their contents.
+## Local demo behavior
 
 In Settings → Role Permissions, configure these permissions independently:
 
@@ -27,18 +23,16 @@ In Settings → Role Permissions, configure these permissions independently:
 - **Export Analytics Reports** (`reports.analytics.export`)
 - **Export Station Reports** (`reports.station.export`)
 
-Template creation and modification require their respective permission and the existing view permission for the associated report category. Logo uploads and removal additionally require the edit permission. A shared template is readable by other users who can access that report type; editing/deleting it additionally requires the edit permission. Private templates remain owner-only. Template permissions do not grant access to patient records or stations; existing role permissions and table RLS remain in force for report data.
+Template creation and modification require their respective simulated permission and the existing view permission for the associated report category. A shared template is visible to demo users who can access that report type; private templates remain owner-only in the UI.
 
 There is no separate template-view or template-share permission: template reads require the existing Analytics/Station Reports view permission, and the share setting applies only to template layout metadata. Creating or editing that setting requires the corresponding create/edit permission.
 
-The app checks export permissions through `has_permission` before generating a file. Data retrieval remains subject to existing report-page authorization and Supabase RLS. PDF/Excel files are generated in the browser, so export permission is an application workflow permission rather than a separate server-side data-delivery endpoint.
+The app checks export permissions in the local demo client before generating a file. PDF/Excel files are generated in the browser. There is no backend authorization or RLS: browser-side permissions are for demonstration only and can be changed by the user.
 
 ## Local verification
 
-1. Apply both migrations to a development Supabase project.
-2. Grant report-view permissions and the desired template/export permissions to test roles in Settings → Role Permissions.
-3. Sign in with each role and open Analytics or Station Reports.
-4. Open **Create Format**, add/reorder document blocks, upload a private logo, save a private/shared template, select it again, and test styled PDF and Excel output with different reporting periods and station filters.
-5. Test a role without template or export permissions; it should be unable to save/edit templates or generate exports.
+1. Sign in with a demo account and open Analytics or Station Reports.
+2. Open **Create Format**, add/reorder document blocks, upload a logo, save a private/shared template, select it again, and test PDF and Excel output with different reporting periods and station filters.
+3. Use Settings → Role Permissions to try different simulated permissions.
 
 The initial phase does not upload PDF templates or map PDF fields automatically. A later extension needs text/table extraction, mapping review against known report fields, OCR for scanned pages where needed, and a final document preview.

@@ -13,7 +13,7 @@ import '../../styles/pages/DeliveryOutcomes.css';
 import VaccinationService from '../../services/vaccinationservice';
 import BabyService from '../../services/babyservices';
 import PatientService from '../../services/patientservice';
-import supabase from '../../config/supabaseclient';
+import localClient from '../../config/localDataClient';
 import '../../styles/components/SharedFilters.css';
 import * as XLSX from 'xlsx';
 import ExportModal from '../../components/ExportModal';
@@ -1207,7 +1207,7 @@ const AddDeliveryModal = ({ show, onClose, onSuccess, stations, editDelivery }) 
         let isMounted = true;
         (async () => {
             try {
-                const { data, error } = await supabase
+                const { data, error } = await localClient
                     .from('pregnancy_info')
                     .select('id, lmd, edd, pregnancy_type')
                     .eq('patient_id', form.patientId)
@@ -1240,8 +1240,8 @@ const AddDeliveryModal = ({ show, onClose, onSuccess, stations, editDelivery }) 
             try {
                 const access = await new PatientService().getCurrentUserAccess();
                 const [stationResult, staffResult] = await Promise.all([
-                    supabase.from('stations').select('id, station_name').order('station_name'),
-                    supabase.from('staff_profiles').select('full_name, station_ass').eq('id', access.currentUser?.id || '').maybeSingle()
+                    localClient.from('stations').select('id, station_name').order('station_name'),
+                    localClient.from('staff_profiles').select('full_name, station_ass').eq('id', access.currentUser?.id || '').maybeSingle()
                 ]);
                 if (stationResult.error) throw stationResult.error;
                 if (staffResult.error) throw staffResult.error;

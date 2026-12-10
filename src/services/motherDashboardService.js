@@ -1,4 +1,4 @@
-import supabase from '../config/supabaseclient';
+import localClient from '../config/localDataClient';
 import {
   buildPregnancyHistory,
   getLatestPregnancyRecord,
@@ -35,17 +35,17 @@ export async function getMotherDashboardData(patientId) {
     postpartumVisitsResult,
     newbornsResult
   ] = await Promise.all([
-    supabase
+    localClient
       .from('patient_basic_info')
       .select('id, first_name, last_name, station_ass, stations:station_ass (station_name)')
       .eq('id', patientId)
       .maybeSingle(),
-    supabase
+    localClient
       .from('pregnancy_info')
       .select('id, patient_id, pregn_postp, lmd, edd, created_at, miscarriage_info')
       .eq('patient_id', patientId)
       .order('created_at', { ascending: false }),
-    supabase
+    localClient
       .from('prenatal_visits')
       .select(`
         id, patient_id, visit_date, next_appt_type, next_appt_date, status, attended_date,
@@ -57,7 +57,7 @@ export async function getMotherDashboardData(patientId) {
       `)
       .eq('patient_id', patientId)
       .order('visit_date', { ascending: false }),
-    supabase
+    localClient
       .from('vaccinations')
       .select(`
         id, patient_id, scheduled_vaccination, vaccinated_date, status, assigned_staff, vaccinated_by,
@@ -70,12 +70,12 @@ export async function getMotherDashboardData(patientId) {
       `)
       .eq('patient_id', patientId)
       .order('scheduled_vaccination', { ascending: true, nullsFirst: false }),
-    supabase
+    localClient
       .from('deliveries')
       .select('id, mother_id, pregnancy_id, delivery_date')
       .eq('mother_id', patientId)
       .order('delivery_date', { ascending: false }),
-    supabase
+    localClient
       .from('postpartum_visits')
       .select(`
         id, delivery_id, patient_id, visit_number, visit_type, scheduled_date, scheduled_at,
@@ -90,7 +90,7 @@ export async function getMotherDashboardData(patientId) {
       `)
       .eq('patient_id', patientId)
       .order('scheduled_at', { ascending: true }),
-    supabase
+    localClient
       .from('newborns')
       .select(`
         id, mother_id, delivery_id, baby_name, condition_at_birth,
